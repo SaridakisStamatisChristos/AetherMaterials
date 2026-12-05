@@ -7,10 +7,17 @@ from playwright.sync_api import sync_playwright,expect
 @pytest.fixture(scope="module")
 def studio(tmp_path_factory):
     workspace=tmp_path_factory.mktemp("browser workspace")
-    p=subprocess.Popen([sys.executable,"-m","aethermaterials","serve","--workspace",str(workspace),"--port","0"],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
+    log=workspace/"server.log"
+    stream=log.open("w",encoding="utf-8")
+    p=subprocess.Popen([sys.executable,"-m","aethermaterials","serve","--workspace",str(workspace),"--port","0"],stdout=stream,stderr=subprocess.STDOUT,text=True)
     try:
         # CLI prints the actual loopback URL from its bound socket.
-        url=p.stdout.readline().strip()
+        url=""
+        for _ in range(300):
+            lines=log.read_text(encoding="utf-8",errors="replace").splitlines()
+            if lines:url=lines[0].strip();break
+            if p.poll() is not None:raise AssertionError(log.read_text(encoding="utf-8"))
+            time.sleep(.1)
         assert re.fullmatch(r"http://127\.0\.0\.1:[0-9]+",url),url
         import urllib.request
         for _ in range(100):
@@ -23,6 +30,9 @@ def studio(tmp_path_factory):
         p.terminate()
         try:p.wait(timeout=20)
         except subprocess.TimeoutExpired:p.kill();p.wait()
+        stream.close()
+        import os,shutil
+        if os.environ.get("AETHER_EVIDENCE_DIR"):shutil.copyfile(log,Path(os.environ["AETHER_EVIDENCE_DIR"])/"browser-server.log")
 
 def test_browser_journeys(studio,tmp_path):
     with sync_playwright() as pw:
@@ -57,7 +67,8 @@ def test_browser_journeys(studio,tmp_path):
         page.click("#loadrun");expect(page.locator("#status")).to_have_text("OK")
         page.select_option("#tablemode","sites");page.locator('#table tr[data-key]').first.click()
         expect(page.locator("#selection")).to_contain_text("s0")
-        with page.expect_download() as dl:page.click("#export")
+        page.click("#export");expect(page.locator("#status")).to_have_text("Exported png")
+        with page.expect_download() as dl:page.click("#downloadfile")
         f=tmp_path/"figure.png";dl.value.save_as(f)
         from PIL import Image
         assert Image.open(f).size==(1920,1080)
@@ -101,7 +112,7 @@ def test_browser_performance(studio):
         page.click("#save");expect(page.locator("#status")).to_have_text("Saved")
         page.click("#run");expect(page.locator("#status")).to_have_text("OK",timeout=60000)
         expect(page.locator("#result")).to_contain_text('"site_count": 512')
-        page.wait_for_function("scene && scene.points.length===512")
+        page.wait_for_function("() => scene !== null && scene.points.length === 512")
         timings=page.evaluate("""async () => {const e=JSON.parse(document.getElementById('editor').value),v=[];for(let i=0;i<32;i++){const t=performance.now();await api('/validate','POST',e);if(i>=2)v.push(performance.now()-t)}let frame=[];for(let i=0;i<122;i++){const start=await new Promise(requestAnimationFrame);document.getElementById('azimuth').value=i*3%360;draw();const end=await new Promise(requestAnimationFrame);if(i>=2)frame.push(end-start)}return {validation_ms:v,frame_interval_ms:frame,sites:scene.points.length,edges:scene.edges.length}}""")
         p95=lambda x:sorted(x)[math.ceil(.95*len(x))-1]
         timings.update(validation_p95_ms=p95(timings["validation_ms"]),orbit_p95_fps=1000/p95(timings["frame_interval_ms"]),validation_target_ms=200,orbit_target_fps=20,browser=browser.version)

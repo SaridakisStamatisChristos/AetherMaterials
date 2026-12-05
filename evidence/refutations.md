@@ -10,3 +10,6 @@
 - F-007 (CI 47560040919): pinned Playwright does not support Ubuntu 26.04, and FFmpeg absent on initial runner. Pin Ubuntu 24.04 LTS and provision encoder. Reverified in run 47560357182: 57 scientific/publication tests and 1 real Chromium test passed.
 
 - F-008 (CI 47560872487): collection persistence was overwritten during integration. Restore collection-aware revision storage and retain project/CLI parity test. Reverified with F-006 and full browser conflict/duplicate path on CI 47560985941 (68+1 tests) and 47561491109 (69+1 tests).
+
+- F-009 (native run 47561970747, Ubuntu 3.12): string predicate in Playwright triggered CSP eval prohibition. Repair test predicate as a function without enabling unsafe-eval.
+- F-010 (same run, Windows 3.11 and 3.12): download timed out, followed by server navigation timeout; subprocess stdout was piped but not drained after startup, a plausible platform-specific pipe backpressure deadlock. Redirect server logs to file, retain diagnostics, separate explicit download action from preview. No timeout or security relaxation. Reverification required.
