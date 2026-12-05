@@ -47,11 +47,33 @@ def test_browser_journeys(studio,tmp_path):
         page.goto(studio)
         expect(page.locator("#status")).to_contain_text("Ready")
         def create(name):
-            page.select_option("#example",name);page.click("#new")
+            before=page.locator("#projects").input_value() if page.locator("#projects option").count() else None
+            page.select_option("#example",name)
+            with page.expect_response(lambda r:r.request.method=="POST" and r.url.endswith("/api/v1/projects")) as created:
+                page.click("#new")
+            response=created.value
+            assert response.ok,response.text()
+            project=response.json()
+            assert project["id"]!=before
+            expect(page.locator("#projects")).to_have_value(project["id"])
             expect(page.locator("#status")).to_have_text("Created project")
+            # Assert the exact new revision, even when creating the same
+            # example twice; an old status string is not a completion signal.
+            assert page.locator("#revision").inner_text()==project["hash"]
+            from aethermaterials.gallery import gallery
+            assert json.loads(page.locator("#editor").input_value())==gallery()[name].model_dump(mode="json")
+            return project["id"]
         def run():
-            page.click("#run")
+            pid=page.locator("#projects").input_value()
+            with page.expect_response(lambda r:r.request.method=="POST" and r.url.split("?")[0].endswith("/projects/"+pid+"/runs")) as submitted:
+                page.click("#run")
+            response=submitted.value
+            assert response.status==202,response.text()
+            job=response.json()
             expect(page.locator("#status")).to_have_text("OK",timeout=60000)
+            terminal=page.evaluate("() => record")
+            assert terminal["id"]==job["id"] and terminal["status"]=="OK",terminal
+            return terminal
         create("fcc-cell");run()
         expect(page.locator("#result")).to_contain_text('"site_count": 4')
         initial=json.loads(page.locator("#result").inner_text())
@@ -95,10 +117,12 @@ def test_browser_journeys(studio,tmp_path):
         expect(page.locator("#plot")).to_have_attribute("data-selected-peak",str(group))
         expect(page.locator("#scene")).not_to_have_attribute("data-selected-count","0")
         assert page.evaluate("() => plotSeries[0].y.every((y,i)=>y===record.result.data.peaks[i].I_raw)")
-        create("nve-lj")
+        unsupported_project=create("nve-lj")
         page.evaluate('() => {let e=JSON.parse(document.getElementById("editor").value);e.method="dft";document.getElementById("editor").value=JSON.stringify(e);document.getElementById("editor").dispatchEvent(new Event("change"))}')
         expect(page.locator("#validation")).to_contain_text("UNSUPPORTED")
-        create("nve-lj")
+        cancel_project=create("nve-lj")
+        assert cancel_project!=unsupported_project
+        expect(page.locator("#validation")).to_have_text("VALID — nve")
         # Submit a single coherent, valid scientific request, not two
         # separately committed numeric-field edits that can race on Chromium.
         exp=json.loads(page.locator("#editor").input_value())
@@ -108,15 +132,23 @@ def test_browser_journeys(studio,tmp_path):
         page.locator("#editor").fill(json.dumps(exp))
         page.locator("#editor").press("Tab")
         expect(page.locator("#validation")).to_contain_text("VALID — nve")
-        page.click("#save");expect(page.locator("#status")).to_have_text("Saved")
+        with page.expect_response(lambda r:r.request.method=="PUT" and r.url.endswith("/projects/"+cancel_project)) as committed:
+            page.click("#save")
+        assert committed.value.ok,committed.value.text()
+        expect(page.locator("#status")).to_have_text("Saved")
         pid=page.locator("#projects").input_value()
-        saved=page.evaluate("(id) => api('/projects/'+id)",pid)["project"]
-        assert saved["parameters"]==exp["parameters"],saved
+        assert pid==cancel_project
+        persisted=page.evaluate("(id) => api('/projects/'+id)",pid)
+        assert persisted["hash"]==committed.value.json()["hash"]
+        saved=persisted["project"]
+        assert saved["parameters"]==exp["parameters"] and saved["method"]=="nve",saved
         with page.expect_response(lambda response: response.request.method=="POST" and response.url.endswith("/projects/"+pid+"/runs")) as submitted:
             page.click("#run")
         job=submitted.value.json();assert submitted.value.status==202,job
         expect(page.locator("#status")).to_have_text(re.compile("Running saved revision|QUEUED|RUNNING"),timeout=10000)
-        page.click("#cancel")
+        with page.expect_response(lambda r:r.request.method=="POST" and r.url.endswith("/runs/"+job["id"]+"/cancel")) as cancelled:
+            page.click("#cancel")
+        assert cancelled.value.ok,cancelled.value.text()
         try:
             expect(page.locator("#status")).to_have_text("CANCELLED",timeout=60000)
         except AssertionError as exc:
