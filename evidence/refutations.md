@@ -8,3 +8,5 @@
 
 - F-006 (CI 47560690676): integer coordinate input to mass-weighted MSD caused an in-place dtype cast error. Repair: convert input explicitly to finite float64 and validate shape; keep integer-coordinate fixture and exact analytic expected value.
 - F-007 (CI 47560040919): pinned Playwright does not support Ubuntu 26.04, and FFmpeg absent on initial runner. Pin Ubuntu 24.04 LTS and provision encoder. Reverified in run 47560357182: 57 scientific/publication tests and 1 real Chromium test passed.
+
+- F-008 (CI 47560872487): collection persistence was overwritten during integration. Restore collection-aware revision storage and retain project/CLI parity test. Reverified with F-006 and full browser conflict/duplicate path on CI 47560985941 (68+1 tests) and 47561491109 (69+1 tests).

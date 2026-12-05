@@ -47,6 +47,7 @@ def test_browser_journeys(studio,tmp_path):
         initial=json.loads(page.locator("#result").inner_text())
         assert initial["volume_A3"]==pytest.approx(64)
         page.locator('input[data-field="a_A"]').fill("5");page.locator('input[data-field="a_A"]').press("Tab")
+        expect(page.locator("#validation")).to_contain_text("VALID")
         page.click("#save");expect(page.locator("#status")).to_have_text("Saved")
         run();assert json.loads(page.locator("#result").inner_text())["volume_A3"]==pytest.approx(125)
         pid=page.locator("#projects").input_value()
@@ -82,4 +83,29 @@ def test_browser_journeys(studio,tmp_path):
         for control in ("new","save","run","cancel","export","video"):expect(page.locator("#"+control)).to_be_visible()
         assert not external,external
         assert not errors,errors
+        browser.close()
+
+def test_browser_performance(studio):
+    import os,statistics,math
+    evidence=os.environ.get("AETHER_EVIDENCE_DIR")
+    if not evidence:return # measurements only; no functional gate skipped
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(headless=True)
+        page=browser.new_page(viewport={"width":1280,"height":720})
+        page.route("**/*",lambda r:r.continue_() if r.request.url.startswith(studio+"/") else r.abort())
+        page.goto(studio)
+        expect(page.locator("#status")).to_contain_text("Ready")
+        page.select_option("#example","fcc-cell");page.click("#new")
+        expect(page.locator("#status")).to_have_text("Created project")
+        page.evaluate("""() => {let e=JSON.parse(document.getElementById('editor').value);e.crystal.repeat=[4,4,8];document.getElementById('editor').value=JSON.stringify(e);document.getElementById('editor').dispatchEvent(new Event('change'))}""")
+        page.click("#save");expect(page.locator("#status")).to_have_text("Saved")
+        page.click("#run");expect(page.locator("#status")).to_have_text("OK",timeout=60000)
+        expect(page.locator("#result")).to_contain_text('"site_count": 512')
+        page.wait_for_function("scene && scene.points.length===512")
+        timings=page.evaluate("""async () => {const e=JSON.parse(document.getElementById('editor').value),v=[];for(let i=0;i<32;i++){const t=performance.now();await api('/validate','POST',e);if(i>=2)v.push(performance.now()-t)}let frame=[];for(let i=0;i<122;i++){const start=await new Promise(requestAnimationFrame);document.getElementById('azimuth').value=i*3%360;draw();const end=await new Promise(requestAnimationFrame);if(i>=2)frame.push(end-start)}return {validation_ms:v,frame_interval_ms:frame,sites:scene.points.length,edges:scene.edges.length}}""")
+        p95=lambda x:sorted(x)[math.ceil(.95*len(x))-1]
+        timings.update(validation_p95_ms=p95(timings["validation_ms"]),orbit_p95_fps=1000/p95(timings["frame_interval_ms"]),validation_target_ms=200,orbit_target_fps=20,browser=browser.version)
+        timings["validation_meets_target"]=timings["validation_p95_ms"]<200
+        timings["orbit_meets_target"]=timings["orbit_p95_fps"]>=20
+        Path(evidence,"browser-benchmark.json").write_text(json.dumps(timings,indent=2))
         browser.close()

@@ -54,6 +54,16 @@ def create_app(workspace):
     def caps():return doctor()
     @app.get("/api/v1/examples")
     def examples():return {k:v.model_dump(mode="json") for k,v in gallery().items()}
+    @app.post("/api/v1/validate")
+    async def validate(req:Request):
+        from .service import parse_experiment
+        from .models import Unsupported
+        data=await body(req)
+        try:
+            exp=parse_experiment(data)
+            return {"status":"VALID","method":exp.method}
+        except Unsupported as e:return JSONResponse({"status":"UNSUPPORTED","diagnostic":str(e)},422)
+        except ValueError as e:return JSONResponse({"status":"INVALID","diagnostic":str(e)},422)
     @app.post("/api/v1/projects")
     async def create(req:Request):
         data=await body(req);id=uuid.uuid4().hex
