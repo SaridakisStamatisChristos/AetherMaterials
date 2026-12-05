@@ -1,5 +1,5 @@
 """Finite canonical JSON, optimistic revisions and atomic immutable results."""
-import hashlib, json, os, tempfile, re, zipfile
+import hashlib, json, os, tempfile, re, zipfile, io, shutil, threading, uuid
 from pathlib import Path
 from .models import Invalid, Conflict, ResourceLimit
 MAX_JSON=20*1024**2
@@ -8,8 +8,8 @@ def canonical(x):
     return json.dumps(x,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False).encode("utf-8")
 def digest(x):
     return hashlib.sha256(canonical(x)).hexdigest()
-def decode(raw):
-    if len(raw)>MAX_JSON: raise ResourceLimit("JSON byte limit")
+def decode(raw,limit=MAX_JSON):
+    if len(raw)>limit: raise ResourceLimit("JSON byte limit")
     def pairs(xs):
         d={}
         for k,v in xs:
@@ -35,8 +35,50 @@ def safe(root,name):
     p=root/name
     if p.is_symlink() or p.resolve().parent!=root: raise Invalid("path escape")
     return p
-def read(path):
-    with open(path,"rb") as f: return decode(f.read(MAX_JSON+1))
+def read(path,limit=MAX_JSON):
+    with open(path,"rb") as f: return decode(f.read(limit+1),limit)
+def file_sha(path):
+    h=hashlib.sha256()
+    with open(path,"rb") as f:
+        for chunk in iter(lambda:f.read(1024*1024),b""):h.update(chunk)
+    return h.hexdigest()
+def valid_hash(value):
+    return isinstance(value,str) and re.fullmatch(r"[a-f0-9]{64}",value) is not None
+def load_npz(path,expected=None,max_bytes=200*1024**2):
+    """Reject object/oversize/header/traversal before NumPy materializes any array."""
+    import numpy as np
+    from numpy.lib import format as nf
+    archive_members(path)
+    descriptors={}
+    total=0
+    with zipfile.ZipFile(path) as z:
+        for item in z.infolist():
+            if not re.fullmatch(r"[a-zA-Z0-9_]+[.]npy",item.filename):raise Invalid("unexpected NPZ entry")
+            with z.open(item) as f:
+                version=nf.read_magic(f)
+                if version==(1,0):shape,fortran,dtype=nf.read_array_header_1_0(f,max_header_size=10000)
+                elif version==(2,0):shape,fortran,dtype=nf.read_array_header_2_0(f,max_header_size=10000)
+                else:raise Invalid("unsupported NPY header version")
+                if dtype.hasobject or dtype.kind not in "biufc" or len(shape)>4 or any(n<0 for n in shape):raise Invalid("unsafe NPY dtype or shape")
+                import math
+                size=math.prod(shape)*dtype.itemsize;total+=size
+                if total>max_bytes or size!=item.file_size-f.tell():raise ResourceLimit("NPY array bytes")
+                descriptors[item.filename[:-4]]={"shape":list(shape),"dtype":dtype.str}
+    if expected is not None and descriptors!=expected:raise Invalid("NPZ descriptor mismatch")
+    with np.load(path,allow_pickle=False,max_header_size=10000) as archive:
+        arrays={k:archive[k] for k in archive.files}
+    return arrays,descriptors
+def save_npz(path,arrays):
+    import numpy as np
+    buf=io.BytesIO();normalized={}
+    for k,v in arrays.items():
+        a=np.asarray(v)
+        if a.dtype.hasobject or a.dtype.kind not in "biufc" or not np.all(np.isfinite(a)):raise Invalid("nonfinite or object array")
+        normalized[k]=a
+    np.savez_compressed(buf,**normalized)
+    atomic(path,buf.getvalue())
+    return {"sha256":file_sha(path),"arrays":{k:{"shape":list(a.shape),"dtype":a.dtype.str} for k,a in normalized.items()}}
+
 def archive_members(path):
     with zipfile.ZipFile(path) as z:
         names=set(); total=0
@@ -49,15 +91,20 @@ def archive_members(path):
         return sorted(names)
 class Session:
     def __init__(self,path):
+        if Path(path).is_symlink():raise Invalid("workspace symlink")
         self.path=Path(path).resolve(); self.path.mkdir(parents=True,exist_ok=True)
+        self._jobs={};self._job_lock=threading.Lock();self._worker=None
     @classmethod
     def open(cls,path): return cls(path)
     def current(self):
         p=safe(self.path,"project.json")
         if not p.exists(): return None
         record=read(p); revision=record["hash"]
+        if set(record)!={"hash"} or not valid_hash(revision):raise Invalid("invalid project pointer")
         data=read(safe(safe(self.path,"revisions"),revision+".json"))
         if digest(data)!=revision: raise Invalid("revision hash mismatch")
+        from .service import Experiment
+        Experiment.model_validate(data)
         return {"hash":revision,"project":data}
     def save_revision(self,expected_revision,project):
         from .service import Experiment
@@ -69,16 +116,116 @@ class Session:
             current=self.current()
             if (current["hash"] if current else None)!=expected_revision: raise Conflict("stale revision")
             h=digest(p); atomic(safe(safe(self.path,"revisions"),h+".json"),canonical(p))
+            if p["method"]=="cif":
+                raw=p["parameters"]["text"].encode("utf-8");key=hashlib.sha256(raw).hexdigest()
+                atomic(safe(safe(self.path,"inputs"),key+".cif"),raw)
             atomic(safe(self.path,"project.json"),canonical({"hash":h}))
             return h
         finally:
             os.close(fd); lock.unlink()
+    def recover_revision(self,revision,expected_revision):
+        if not valid_hash(revision):raise Invalid("invalid recovery revision")
+        p=read(safe(safe(self.path,"revisions"),revision+".json"))
+        if digest(p)!=revision:raise Invalid("recovery hash mismatch")
+        return self.save_revision(expected_revision,p)
     def publish(self,run):
+        # Content-addressed artifact staged before a single terminal manifest commit.
+        if run.get("status") not in {"OK","INVALID","UNSUPPORTED","NONCONVERGED","NUMERIC_FAILURE","RESOURCE_LIMIT","CANCELLED","PARTIAL"}:raise Invalid("terminal status required")
         p=safe(safe(self.path,"runs"),run["id"]+".json")
-        if p.exists(): raise Conflict("run already published")
-        atomic(p,canonical({"hash":digest(run),"run":run}))
-        return p
+        lock=safe(p.parent,run["id"]+".lock");lock.parent.mkdir(parents=True,exist_ok=True)
+        try:fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY)
+        except FileExistsError:raise Conflict("run publication locked")
+        try:
+            if p.exists(): raise Conflict("run already published")
+            h=digest(run);stored=json.loads(canonical(run));artifact=None
+            data=stored.get("result",{}).get("data",{})
+            if data.get("samples"):
+                import numpy as np
+                rows=data.pop("samples");keys=list(rows[0]);arrays={}
+                null_fields=[]
+                for k in keys:
+                    if all(r[k] is None for r in rows):null_fields.append(k);continue
+                    arrays[k]=np.asarray([r[k] for r in rows])
+                npz=safe(p.parent,run["id"]+".npz")
+                artifact=save_npz(npz,arrays)
+                artifact.update({"name":npz.name,"null_fields":null_fields,"rows":len(rows)})
+            atomic(p,canonical({"hash":h,"run":stored,"trajectory":artifact}))
+            return p
+        finally:
+            os.close(fd);lock.unlink()
     def result(self,id):
-        data=read(safe(safe(self.path,"runs"),id+".json"))
-        if digest(data["run"])!=data["hash"]: raise Invalid("run hash mismatch")
-        return data["run"]
+        root=safe(self.path,"runs");data=read(safe(root,id+".json"),200*1024**2)
+        r=data["run"];artifact=data.get("trajectory")
+        if artifact:
+            path=safe(root,artifact["name"])
+            if file_sha(path)!=artifact["sha256"]:raise Invalid("trajectory hash mismatch")
+            arrays,_=load_npz(path,artifact["arrays"])
+            values={k:v.tolist() for k,v in arrays.items()}
+            rows=[{**{k:v[i] for k,v in values.items()},**{k:None for k in artifact["null_fields"]}} for i in range(artifact["rows"])]
+            r["result"]["data"]["samples"]=rows
+        if digest(r)!=data["hash"]: raise Invalid("run hash mismatch")
+        return r
+    def list_runs(self):
+        p=safe(self.path,"runs")
+        return sorted(x.stem for x in p.glob("*.json") if not x.is_symlink())
+    def submit(self,experiment=None):
+        from concurrent.futures import ThreadPoolExecutor
+        from .service import bounded_run,Experiment
+        exp=Experiment.model_validate(experiment if experiment is not None else self.current()["project"])
+        with self._job_lock:
+            if sum(not f.done() for f,_ in self._jobs.values())>=3:raise ResourceLimit("job queue full")
+            if self._worker is None:self._worker=ThreadPoolExecutor(max_workers=1)
+            rid=uuid.uuid4().hex;cancel=threading.Event()
+            def execute():
+                try:r=bounded_run(exp,cancel,rid)
+                except ResourceLimit as e:r={"id":rid,"status":"RESOURCE_LIMIT","diagnostic":str(e)}
+                self.publish(r);return r
+            self._jobs[rid]=(self._worker.submit(execute),cancel)
+        return rid
+    def wait(self,id,timeout=None):
+        if id not in self._jobs:return self.result(id)
+        return self._jobs[id][0].result(timeout=timeout)
+    def cancel(self,id):
+        if id in self._jobs:self._jobs[id][1].set()
+    def close(self):
+        if self._worker:self._worker.shutdown(wait=True,cancel_futures=False)
+    def archive(self,destination):
+        root=self.path;entries=[]
+        for directory in ("revisions","inputs","runs"):
+            sub=safe(root,directory)
+            if sub.exists():
+                for p in sub.iterdir():
+                    if p.is_symlink():raise Invalid("workspace symlink")
+                    if p.is_file() and not p.name.endswith(".lock") and not p.name.startswith(".pending-"):entries.append(p)
+        entries.append(safe(root,"project.json"))
+        if len(entries)>1999 or sum(p.stat().st_size for p in entries)>190*1024**2:raise ResourceLimit("archive size")
+        manifest={p.relative_to(root).as_posix():file_sha(p) for p in entries}
+        b=io.BytesIO()
+        with zipfile.ZipFile(b,"w",compression=zipfile.ZIP_DEFLATED) as z:
+            for p in entries:z.write(p,p.relative_to(root).as_posix())
+            z.writestr("manifest.json",canonical(manifest))
+        atomic(destination,b.getvalue())
+    @classmethod
+    def restore_archive(cls,source,destination):
+        names=archive_members(source);dest=Path(destination)
+        if dest.exists():raise Conflict("archive destination already exists")
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=dest.parent) as temp:
+            stage=Path(temp)/"project";stage.mkdir()
+            with zipfile.ZipFile(source) as z:
+                if "manifest.json" not in names:raise Invalid("missing archive manifest")
+                manifest=decode(z.read("manifest.json"))
+                if set(manifest)!=set(names)-{"manifest.json"}:raise Invalid("archive member mismatch")
+                for name,h in manifest.items():
+                    parts=name.split("/")
+                    if len(parts)==1 and name=="project.json":p=stage/name
+                    elif len(parts)==2 and parts[0] in {"revisions","inputs","runs"}:p=safe(stage/parts[0],parts[1])
+                    else:raise Invalid("unexpected project archive member")
+                    raw=z.read(name)
+                    if hashlib.sha256(raw).hexdigest()!=h:raise Invalid("archive hash mismatch")
+                    atomic(p,raw)
+            session=cls(stage)
+            if session.current() is None:raise Invalid("missing project")
+            for rid in session.list_runs():session.result(rid)
+            os.replace(stage,dest)
+        return cls(dest)

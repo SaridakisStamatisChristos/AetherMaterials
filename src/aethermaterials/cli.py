@@ -2,7 +2,7 @@ import argparse,json,sys
 from pathlib import Path
 from .storage import Session,read,atomic,canonical
 from .gallery import gallery
-from .service import Experiment,run,doctor,compare
+from .service import Experiment,run,bounded_run,doctor,compare
 from .render import export,video
 from .exchange import write_exchange
 from .models import Invalid,Unsupported,ResourceLimit,Conflict
@@ -36,9 +36,9 @@ def main(argv=None):
         elif a.cmd=="run":
             s=Session(a.path);current=s.current()
             if current is None:raise Invalid("empty project")
-            out=run(current["project"]);p=s.publish(out)
+            out=bounded_run(current["project"]);p=s.publish(out)
             if a.out:atomic(a.out,canonical(out))
-            print(json.dumps({"id":out["id"],"path":str(p),"status":out["status"]}));return 0 if out["status"]=="OK" else 4
+            print(json.dumps({"id":out["id"],"path":str(p),"status":out["status"]}));return {"OK":0,"INVALID":2,"UNSUPPORTED":3,"RESOURCE_LIMIT":5,"CANCELLED":5}.get(out["status"],4)
         elif a.cmd=="compare":out=compare(_record(a.a),_record(a.b))
         elif a.cmd=="export":out={"path":str(export(_record(a.run),a.out,a.format))}
         elif a.cmd=="video":out={"path":str(video(_record(a.run),a.out,a.fps,a.frames))}
@@ -55,8 +55,10 @@ def main(argv=None):
     except (ValueError,TypeError) as e:code=2;message=str(e)
     print(message,file=sys.stderr);return code
 def _record(path):
-    r=read(path)
+    r=read(path,200*1024**2)
     if "run" in r:
+        if r.get("trajectory"):
+            return Session(Path(path).parent.parent).result(r["run"]["id"])
         from .storage import digest
         if digest(r["run"])!=r["hash"]:raise Invalid("run hash mismatch")
         return r["run"]

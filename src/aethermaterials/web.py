@@ -1,6 +1,8 @@
 """Loopback studio, bounded background jobs with revision snapshots."""
 from pathlib import Path
 import secrets,threading,uuid
+from contextlib import asynccontextmanager
+from urllib.parse import urlparse
 from concurrent.futures import ThreadPoolExecutor
 from importlib.resources import files
 from fastapi import FastAPI,Request,HTTPException
@@ -12,18 +14,32 @@ from .models import Invalid,Conflict
 from .render import export
 def create_app(workspace):
     root=Path(workspace).resolve();root.mkdir(parents=True,exist_ok=True)
-    app=FastAPI(title="AetherMaterials",version="0.1.0")
     token=secrets.token_urlsafe(32);jobs={};lock=threading.Lock();pool=ThreadPoolExecutor(max_workers=1)
+    @asynccontextmanager
+    async def lifespan(app):
+        yield
+        for j in jobs.values():j["cancel"].set()
+        pool.shutdown(wait=True)
+    app=FastAPI(title="AetherMaterials",version="0.1.0",lifespan=lifespan)
     def project(id):return Session(safe(root,id))
     @app.middleware("http")
     async def local(request:Request,call_next):
         host=request.headers.get("host","").split(":")[0]
         if host not in {"127.0.0.1","localhost","testserver"}:return JSONResponse({"error":"local host only"},403)
         if request.method not in {"GET","HEAD"} and request.headers.get("x-aether-token")!=token:return JSONResponse({"error":"local token required"},403)
-        return await call_next(request)
+        origin=request.headers.get("origin")
+        if origin and urlparse(origin).netloc!=request.headers.get("host"):return JSONResponse({"error":"cross-origin denied"},403)
+        response=await call_next(request)
+        response.headers["Content-Security-Policy"]="default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'"
+        response.headers["X-Content-Type-Options"]="nosniff"
+        return response
     async def body(request):
-        raw=await request.body()
-        try:return decode(raw)
+        from .storage import MAX_JSON
+        raw=bytearray()
+        async for chunk in request.stream():
+            if len(raw)+len(chunk)>MAX_JSON:raise HTTPException(413,"request exceeds byte budget")
+            raw.extend(chunk)
+        try:return decode(bytes(raw))
         except Exception as e:raise HTTPException(422,str(e))
     @app.get("/")
     def index():
@@ -66,13 +82,36 @@ def create_app(workspace):
         def execute():
             j["status"]="RUNNING"
             try:
-                r=bounded_run(current["project"],j["cancel"],rid);s.publish(r);j["status"]=r["status"]
+                r=bounded_run(current["project"],j["cancel"],rid)
+            except Exception as e:
+                from .models import ResourceLimit,Unsupported
+                status="RESOURCE_LIMIT" if isinstance(e,ResourceLimit) else "UNSUPPORTED" if isinstance(e,Unsupported) else "INVALID" if isinstance(e,ValueError) else "NUMERIC_FAILURE"
+                r={"id":rid,"status":status,"diagnostic":str(e),"input_hash":current["hash"]}
+            try:s.publish(r);j["status"]=r["status"]
             except Exception:j["status"]="NUMERIC_FAILURE"
         pool.submit(execute)
         return {"id":rid,"status":"QUEUED","revision":current["hash"]}
+    @app.get("/api/v1/projects/{id}/runs")
+    def history(id:str):return project(id).list_runs()
+    @app.get("/api/v1/projects/{id}/revisions")
+    def revisions(id:str):return sorted(p.stem for p in safe(project(id).path,"revisions").glob("*.json"))
+    @app.post("/api/v1/projects/{id}/recover")
+    async def recover(id:str,req:Request):
+        d=await body(req)
+        try:return {"hash":project(id).recover_revision(d["revision"],d["expected_revision"])}
+        except Conflict as e:raise HTTPException(409,str(e))
+        except ValueError as e:raise HTTPException(422,str(e))
+    @app.get("/api/v1/compare/{a}/{b}")
+    def comparison(a:str,b:str):
+        try:return compare(result(a),result(b))
+        except ValueError as e:raise HTTPException(422,str(e))
     @app.get("/api/v1/runs/{id}")
     def result(id:str):
-        if id not in jobs:raise HTTPException(404,"unknown run")
+        if id not in jobs:
+            for pid in projects():
+                s=project(pid)
+                if id in s.list_runs():return s.result(id)
+            raise HTTPException(404,"unknown run")
         j=jobs[id]
         if j["status"] in {"QUEUED","RUNNING"}:return {"id":id,"status":j["status"]}
         try:return project(j["project"]).result(id)
@@ -85,7 +124,9 @@ def create_app(workspace):
     async def exports(id:str,req:Request):
         data=await body(req);fmt=data.get("format","png")
         if fmt not in {"png","svg","json","npz","csv"}:raise HTTPException(422,"unsupported format")
-        r=result(id);p=safe(root,"exports");p.mkdir(exist_ok=True)
+        r=result(id)
+        if "result" not in r:raise HTTPException(422,"no scientific result to export")
+        p=safe(root,"exports");p.mkdir(exist_ok=True)
         dest=safe(p,id+"."+fmt);export(r,dest,fmt)
         return {"url":f"/api/v1/runs/{id}/artifacts/{fmt}"}
     @app.get("/api/v1/runs/{id}/artifacts/{fmt}")

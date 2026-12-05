@@ -157,7 +157,9 @@ def bounded_run(exp,cancel=None,run_id=None):
         p=METHODS[exp.method].model_validate(exp.parameters);n=len(exp.structure.sites) if exp.structure else len(exp.crystal.build().sites)
         if n*(p.steps//max(1,p.sample_stride)+2)*1024>exp.budget.max_memory_MiB*1024**2:raise ResourceLimit("estimated trajectory object memory")
     ctx=mp.get_context("spawn"); q=ctx.Queue(maxsize=1);p=ctx.Process(target=_worker,args=(payload,id,q))
-    p.start(); start=time.monotonic()
+    start=time.monotonic()
+    if cancel is not None and cancel.is_set():return {"id":id,"status":"CANCELLED","input_hash":digest(exp.model_dump(mode="json"))}
+    p.start()
     try:
         while True:
             if cancel is not None and cancel.is_set(): return {"id":id,"status":"CANCELLED"}
@@ -168,7 +170,7 @@ def bounded_run(exp,cancel=None,run_id=None):
                 continue
             if kind!="OK": return {"id":id,"status":kind,"diagnostic":result,"input_hash":digest(exp.model_dump(mode="json"))}
             if len(result)>exp.budget.max_memory_MiB*1024**2: return {"id":id,"status":"RESOURCE_LIMIT","diagnostic":"result byte budget"}
-            return decode(result)
+            return decode(result,exp.budget.max_memory_MiB*1024**2)
     finally:
         if p.is_alive(): p.terminate()
         p.join(); q.close()
@@ -176,4 +178,6 @@ def bounded_run(exp,cancel=None,run_id=None):
 def compare(a,b):
     if a["status"]!="OK" or b["status"]!="OK": raise Invalid("comparison needs completed runs")
     x=a["result"]["metadata"];y=b["result"]["metadata"]
-    return {"input_hashes":[a["input_hash"],b["input_hash"]],"metadata_delta":{k:y[k]-x[k] for k in x.keys()&y.keys() if isinstance(x[k],(int,float)) and isinstance(y[k],(int,float))},"methods":[a["experiment"]["method"],b["experiment"]["method"]]}
+    ad=a["result"]["data"];bd=b["result"]["data"]
+    comparable=a["experiment"]["method"]==b["experiment"]["method"]
+    return {"input_hashes":[a["input_hash"],b["input_hash"]],"metadata_delta":{k:y[k]-x[k] for k in x.keys()&y.keys() if isinstance(x[k],(int,float)) and isinstance(y[k],(int,float))},"quantity_delta":{k:bd[k]-ad[k] for k in ad.keys()&bd.keys() if comparable and isinstance(ad[k],(int,float)) and isinstance(bd[k],(int,float)) and not isinstance(ad[k],bool)},"methods":[a["experiment"]["method"],b["experiment"]["method"]],"warning":None if comparable else "Different methods: only structure metadata compared"}
