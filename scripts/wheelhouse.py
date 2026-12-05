@@ -30,6 +30,7 @@ def lock(directory):
         components.append({"type":"library","name":m["name"],"version":m["version"],"hashes":[{"alg":"SHA-256","content":h}],"properties":[{"name":"aether:wheel","value":p.name},{"name":"aether:license-metadata","value":json.dumps(m,ensure_ascii=False)}]})
     if not wheels:raise RuntimeError("empty wheelhouse")
     (directory/"requirements.lock").write_text("\n".join(sorted(rows))+"\n",encoding="utf-8")
+    (directory/"licenses.json").write_text(json.dumps([metadata(p) for p in wheels],indent=2,ensure_ascii=False),encoding="utf-8")
     (directory/"sbom.cdx.json").write_text(json.dumps({"bomFormat":"CycloneDX","specVersion":"1.5","version":1,"components":components},indent=2),encoding="utf-8")
     (directory/"platform.json").write_text(json.dumps({"python":platform.python_version(),"machine":platform.machine(),"system":platform.system(),"platform":platform.platform(),"wheels":{p.name:sha(p) for p in wheels}},indent=2),encoding="utf-8")
 def prepare(directory,test=False):
@@ -37,8 +38,10 @@ def prepare(directory,test=False):
     directory.mkdir(parents=True,exist_ok=True)
     if list(directory.glob("*.whl")):raise RuntimeError("wheelhouse must be empty")
     dist=root/"dist";dist.mkdir(exist_ok=True)
-    subprocess.run([sys.executable,"-m","build","--wheel","--sdist","--outdir",str(dist)],cwd=root,check=True)
     wheels=list(dist.glob("aethermaterials-*.whl"))
+    if not wheels:
+        subprocess.run([sys.executable,"-m","build","--wheel","--sdist","--outdir",str(dist)],cwd=root,check=True)
+        wheels=list(dist.glob("aethermaterials-*.whl"))
     if len(wheels)!=1:raise RuntimeError("dist must contain exactly one AetherMaterials wheel")
     requirement=str(wheels[0])+("[test]" if test else "")
     cmd=[sys.executable,"-m","pip","download","--only-binary=:all:","--dest",str(directory),requirement]

@@ -53,8 +53,10 @@ jobs:
             wheelhouse-core/requirements.lock
             wheelhouse-core/sbom.cdx.json
             wheelhouse-core/platform.json
+            wheelhouse-core/licenses.json
             wheelhouse-test/requirements.lock
             wheelhouse-test/sbom.cdx.json
             wheelhouse-test/platform.json
+            wheelhouse-test/licenses.json
             dist/
           if-no-files-found: warn

@@ -81,7 +81,9 @@ def parse_cif(raw,block=None):
     coords=np.array([s.coordinates for s in sites])%1
     radius=1e-8*np.linalg.norm(np.linalg.inv(a),ord=2)
     if radius>.01:raise Invalid("ill-conditioned CIF cell")
-    pairs=cKDTree(coords,boxsize=1.).query_pairs(radius,output_type="ndarray")
+    tree=cKDTree(coords,boxsize=1.)
+    if tree.count_neighbors(tree,radius)>2_000_000:raise ResourceLimit("CIF coincident pair bound")
+    pairs=tree.query_pairs(radius,output_type="ndarray")
     if len(pairs):
         _,dist=find_mic((coords[pairs[:,0]]-coords[pairs[:,1]])@a,a,pbc=True)
         pairs=pairs[dist<1e-8]

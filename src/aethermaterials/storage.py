@@ -112,6 +112,7 @@ class Session:
         lock=safe(self.path,"revision.lock")
         try: fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY)
         except FileExistsError: raise Conflict("workspace locked; recover after confirming owner exited")
+        os.write(fd,str(os.getpid()).encode());os.fsync(fd)
         try:
             current=self.current()
             if (current["hash"] if current else None)!=expected_revision: raise Conflict("stale revision")
@@ -125,6 +126,32 @@ class Session:
             return h
         finally:
             os.close(fd); lock.unlink()
+    def recover_lock(self):
+        """Remove only a proved-orphan revision lock, never an active writer."""
+        lock=safe(self.path,"revision.lock")
+        if not lock.exists():return False
+        try:pid=int(lock.read_text(encoding="ascii"))
+        except (ValueError,OSError) as exc:raise Conflict("lock owner unknown; manual recovery after inspection") from exc
+        if pid<=0:raise Conflict("invalid lock owner")
+        if os.name=="nt":
+            import ctypes
+            from ctypes import wintypes
+            k=ctypes.WinDLL("kernel32",use_last_error=True)
+            k.OpenProcess.argtypes=[wintypes.DWORD,wintypes.BOOL,wintypes.DWORD];k.OpenProcess.restype=wintypes.HANDLE
+            k.CloseHandle.argtypes=[wintypes.HANDLE];k.CloseHandle.restype=wintypes.BOOL
+            handle=k.OpenProcess(0x1000,False,pid)
+            if handle:
+                status=wintypes.DWORD();k.GetExitCodeProcess.argtypes=[wintypes.HANDLE,ctypes.POINTER(wintypes.DWORD)]
+                try:
+                    if not k.GetExitCodeProcess(handle,ctypes.byref(status)) or status.value==259:raise Conflict("lock owner still active or unknown")
+                finally:k.CloseHandle(handle)
+            elif ctypes.get_last_error()!=87:raise Conflict("lock owner cannot be proved inactive")
+        else:
+            try:os.kill(pid,0)
+            except ProcessLookupError:pass
+            except PermissionError as exc:raise Conflict("lock owner cannot be inspected") from exc
+            else:raise Conflict("lock owner still active")
+        lock.unlink();return True
     def recover_revision(self,revision,expected_revision):
         if not valid_hash(revision):raise Invalid("invalid recovery revision")
         p=read(safe(safe(self.path,"revisions"),revision+".json"))
@@ -187,9 +214,13 @@ class Session:
         return rid
     def wait(self,id,timeout=None):
         if id not in self._jobs:return self.result(id)
-        return self._jobs[id][0].result(timeout=timeout)
+        future=self._jobs[id][0]
+        if future.cancelled():return self.result(id)
+        return future.result(timeout=timeout)
     def cancel(self,id):
-        if id in self._jobs:self._jobs[id][1].set()
+        if id in self._jobs:
+            future,event=self._jobs[id];event.set()
+            if future.cancel():self.publish({"id":id,"status":"CANCELLED","diagnostic":"cancelled before execution"})
     def close(self):
         if self._worker:self._worker.shutdown(wait=True,cancel_futures=False)
     def archive(self,destination):

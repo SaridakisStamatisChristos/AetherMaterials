@@ -21,6 +21,7 @@ def main(argv=None):
     p=sub.add_parser("exchange");p.add_argument("run");p.add_argument("--kind",choices=["structure","property","experiment","evidence"],required=True);p.add_argument("--out",required=True)
     p=sub.add_parser("archive");p.add_argument("path");p.add_argument("--out",required=True)
     p=sub.add_parser("restore");p.add_argument("file");p.add_argument("--out",required=True)
+    p=sub.add_parser("recover-lock");p.add_argument("path")
     p=sub.add_parser("serve");p.add_argument("--workspace",default="workspace");p.add_argument("--port",type=int,default=8766)
     a=parser.parse_args(argv)
     try:
@@ -57,6 +58,7 @@ def main(argv=None):
             Session(a.path).archive(a.out);out={"path":a.out}
         elif a.cmd=="restore":
             s=Session.restore_archive(a.file,a.out);out=s.current()
+        elif a.cmd=="recover-lock":out={"recovered":Session(a.path).recover_lock()}
         elif a.cmd=="serve":
             import uvicorn
             from .web import create_app

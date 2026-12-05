@@ -61,13 +61,22 @@ class Structure(Strict):
         if self.mode=="periodic":
             for i,b in enumerate(self.pbc):
                 if b: x[:,i] %= 1
-        groups={}
-        for i,j in cKDTree(x).query_pairs(1e-10):
+        if any(not np.isfinite(t.mass) or t.mass<=0 for t in self.sites):raise Invalid("invalid atomic mass")
+        groups={};tree=cKDTree(x)
+        if tree.count_neighbors(tree,1e-10)>2_000_000:raise ResourceLimit("coincident site pair bound")
+        for i,j in tree.query_pairs(1e-10):
             a,b=self.sites[i],self.sites[j]
             if not a.disorder_group or a.disorder_group!=b.disorder_group:
                 raise Invalid("coincident sites without occupational alternatives")
-        for a in self.sites:
+        group_origins={}
+        for i,a in enumerate(self.sites):
             if a.disorder_group:
+                origin=group_origins.setdefault(a.disorder_group,x[i])
+                delta=x[i]-origin
+                if self.mode=="periodic":
+                    for j,p in enumerate(self.pbc):
+                        if p:delta[j]-=round(delta[j])
+                if np.linalg.norm(delta)>1e-8:raise Invalid("occupational alternatives must be coincident")
                 groups[a.disorder_group]=groups.get(a.disorder_group,0)+a.occupancy
         if any(v>1+1e-8 for v in groups.values()):
             raise Invalid("occupational alternatives exceed unity")

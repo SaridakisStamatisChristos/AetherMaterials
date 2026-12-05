@@ -5,7 +5,6 @@ from typing import Literal, Annotated
 from pydantic import Field, FiniteFloat, model_validator
 import numpy as np
 from .models import Strict,Structure,Budget,Invalid,Unsupported,ResourceLimit
-from types import MappingProxyType
 from .storage import digest,canonical,decode
 from .crystals import crystal,supercell,neighbors,shells,symmetry,reciprocal,diffraction,plane,broaden_diffraction
 from .elastic import isotropic,cubic,apply,directional,directional_shear,aggregates
@@ -120,11 +119,20 @@ class Project(Strict):
             if e.id==target:return e.experiment
         raise Invalid("unknown experiment ID")
 
+def parse_experiment(data):
+    if isinstance(data,Experiment):data=data.model_dump(mode="json")
+    if isinstance(data,dict) and isinstance(data.get("method"),str) and data["method"] not in METHODS:raise Unsupported("unknown method: "+data["method"])
+    return Experiment.model_validate(data)
+
 def validate_project(data):
     if isinstance(data,Project):return Project.model_validate(data.model_dump(mode="json"))
-    if isinstance(data,Experiment):return Experiment.model_validate(data.model_dump(mode="json"))
-    if isinstance(data,dict) and "experiments" in data:return Project.model_validate(data)
-    return Experiment.model_validate(data)
+    if isinstance(data,Experiment):return parse_experiment(data)
+    if isinstance(data,dict) and "experiments" in data:
+        if isinstance(data["experiments"],(list,tuple)):
+            for item in data["experiments"]:
+                if isinstance(item,dict):parse_experiment(item.get("experiment"))
+        return Project.model_validate(data)
+    return parse_experiment(data)
 
 def project_experiment(data,id=None):
     p=validate_project(data)
@@ -201,7 +209,7 @@ def compute(exp):
     return {"structure":s.model_dump(mode="json"),"metadata":meta,"data":result}
 
 def run(exp,run_id=None):
-    exp=Experiment.model_validate(exp.model_dump(mode="json") if isinstance(exp,Experiment) else exp); start=time.time()
+    exp=parse_experiment(exp); start=time.time()
     estimated=estimate_bytes(exp)
     data=compute(exp)
     status=data["data"].get("status")
@@ -215,7 +223,7 @@ def run(exp,run_id=None):
 
 def _worker(payload,id,out):
     try:
-        record=run(Experiment.model_validate(decode(payload)),id)
+        record=run(parse_experiment(decode(payload)),id)
         out.put(("OK",canonical(record)))
     except Unsupported as e:out.put(("UNSUPPORTED",str(e)))
     except ResourceLimit as e:out.put(("RESOURCE_LIMIT",str(e)))
@@ -224,7 +232,7 @@ def _worker(payload,id,out):
 
 def bounded_run(exp,cancel=None,run_id=None,*,_worker_target=None):
     """Spawn child with timeout, cancellation and parent-owned publication."""
-    exp=Experiment.model_validate(exp.model_dump(mode="json") if isinstance(exp,Experiment) else exp); id=run_id or uuid.uuid4().hex
+    exp=parse_experiment(exp); id=run_id or uuid.uuid4().hex
     estimate_bytes(exp)
     payload=canonical(exp.model_dump(mode="json"))
     ctx=mp.get_context("spawn"); q=ctx.Queue(maxsize=1);p=ctx.Process(target=_worker if _worker_target is None else _worker_target,args=(payload,id,q))

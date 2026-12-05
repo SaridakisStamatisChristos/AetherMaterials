@@ -28,5 +28,5 @@ def main():
         capture(test,[root/"benchmarks/run.py"],"benchmarks.json",cwd)
     import shutil
     for name,p in (("core",core),("test",dev)):
-        for f in ("requirements.lock","sbom.cdx.json","platform.json"):shutil.copyfile(p/f,output/(name+"-"+f))
+        for f in ("requirements.lock","sbom.cdx.json","platform.json","licenses.json"):shutil.copyfile(p/f,output/(name+"-"+f))
 if __name__=="__main__":main()

@@ -93,7 +93,7 @@ def create_app(workspace):
                 r={"id":rid,"status":status,"diagnostic":str(e),"input_hash":current["hash"]}
             try:s.publish(r);j["status"]=r["status"]
             except Exception:j["status"]="NUMERIC_FAILURE"
-        pool.submit(execute)
+        j["future"]=pool.submit(execute)
         return {"id":rid,"status":"QUEUED","revision":current["hash"]}
     @app.get("/api/v1/projects/{id}/experiments")
     def experiments(id:str):
@@ -142,7 +142,10 @@ def create_app(workspace):
     @app.post("/api/v1/runs/{id}/cancel")
     def cancel(id:str):
         if id not in jobs:raise HTTPException(404,"unknown run")
-        jobs[id]["cancel"].set();return {"id":id}
+        j=jobs[id];j["cancel"].set()
+        if j.get("future") and j["future"].cancel():
+            project(j["project"]).publish({"id":id,"status":"CANCELLED","diagnostic":"cancelled before execution"});j["status"]="CANCELLED"
+        return {"id":id}
     @app.get("/api/v1/runs/{id}/scene")
     def scene(id:str,sample:int=0,deform:float=0.,space:str="real"):
         r=result(id)

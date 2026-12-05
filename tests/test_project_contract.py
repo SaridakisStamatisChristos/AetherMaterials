@@ -39,3 +39,12 @@ def test_memory_rejection_and_manifest():
     e=gallery()["nve-lj"].model_dump(mode="json");e["parameters"]["steps"]=20000;e["parameters"]["sample_stride"]=1;e["budget"]["max_memory_MiB"]=16
     with pytest.raises(ResourceLimit):bounded_run(e)
     with pytest.raises(ValueError):RunManifest(id="fake",status="OK")
+
+def test_unsupported_method_and_orphan_guard(tmp_path):
+    from aethermaterials.models import Unsupported,Conflict
+    from aethermaterials.service import parse_experiment
+    data=gallery()["fcc-cell"].model_dump(mode="json");data["method"]="future-dft"
+    with pytest.raises(Unsupported):parse_experiment(data)
+    s=Session(tmp_path/"p");p=s.path/"revision.lock";p.write_text(str(os.getpid()))
+    with pytest.raises(Conflict):s.recover_lock()
+    assert p.exists()

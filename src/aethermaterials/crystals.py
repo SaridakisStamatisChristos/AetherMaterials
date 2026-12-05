@@ -78,6 +78,21 @@ def neighbors(s,cutoff_A):
         b=np.linalg.norm(np.linalg.inv(s.cell),axis=0)*cutoff_A
         copies=math.prod(2*math.ceil(x)+3 if p else 1 for x,p in zip(b,s.pbc))
     if n*n*copies>50_000_000: raise ResourceLimit("neighbor search bound")
+    if n*n*copies>1_000_000:
+        from scipy.spatial import cKDTree
+        if s.mode=="periodic":
+            f=s.coordinates.copy()
+            for axis,p in enumerate(s.pbc):
+                if p:f[:,axis]%=1
+            x=f@s.cell
+            ranges=[range(-math.ceil(v)-1,math.ceil(v)+2) if p else range(1) for v,p in zip(b,s.pbc)]
+            translations=(np.array(k)@s.cell for k in product(*ranges))
+        else:
+            x=s.cartesian;translations=([0,0,0],)
+        tree=cKDTree(x);count=0
+        for t in translations:
+            count+=tree.count_neighbors(cKDTree(x+t),cutoff_A)
+            if count>1_000_000+n:raise ResourceLimit("neighbor preflight output bound")
     i,j,S,D,d=neighbor_list("ijSDd",as_atoms(s,False),cutoff_A,self_interaction=False)
     if len(i)>1_000_000: raise ResourceLimit("neighbor output bound")
     return [{"i":s.sites[x].id,"j":s.sites[y].id,"image":k.tolist(),"displacement_A":v.tolist(),"distance_A":float(r)} for x,y,k,v,r in sorted(zip(i,j,S,D,d),key=lambda a:(a[0],a[1],tuple(a[2])))]
