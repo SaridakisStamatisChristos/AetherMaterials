@@ -1,0 +1,9 @@
+include README.md
+include LICENSE
+include THIRD_PARTY_NOTICES.md
+include NOTICE
+recursive-include src/aethermaterials/static *
+recursive-include docs *.md *.svg
+recursive-include scripts *.py
+recursive-include tests *.py
+include install.sh install.ps1 materials.sh materials.ps1

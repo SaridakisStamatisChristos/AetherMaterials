@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools==80.9.0", "wheel==0.45.1"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "aethermaterials"
+version = "1.0.0"
+description = "Local-first materials science laboratory"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]
+requires-python = ">=3.11,<3.13"
+dependencies = ["numpy==2.2.6","scipy==1.15.3","ase==3.25.0","spglib==2.6.0","gemmi==0.7.1","pydantic==2.11.7","fastapi==0.115.14","uvicorn==0.34.3","matplotlib==3.10.3","pillow==11.2.1"]
+[project.optional-dependencies]
+test = ["pytest==8.4.1","hypothesis==6.135.14","httpx==0.28.1","playwright==1.52.0"]
+[project.scripts]
+aethermaterials = "aethermaterials.cli:main"
+[tool.setuptools.packages.find]
+where = ["src"]
+[tool.setuptools.package-data]
+aethermaterials = ["static/*"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]

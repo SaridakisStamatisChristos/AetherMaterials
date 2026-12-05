@@ -1,0 +1,392 @@
+{
+  "A1": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Platform and dependency baseline",
+    "paths": "pyproject.toml; scripts/wheelhouse.py; scripts/qualify.py; .github/workflows/release.yml",
+    "note": "Scoped Linux installation passed; exact clean installed wheel matrix observed in native run 47567911936. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "A2": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Structure and experiment contracts",
+    "paths": "models.py; service.py; contracts.py; units.py; tests/test_reference.py; tests/test_integration.py",
+    "note": "100 coordinate/reciprocal cases, finite strict scientific fields, unit fixtures. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "A3": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Revision and artifact store",
+    "paths": "storage.py; tests/test_closure.py; tests/test_integration.py; tests/test_project_contract.py",
+    "note": "Revision CAS, immutable hashes and arrays, archive round-trip, injected disk failure, orphan lock guard. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "A4": {
+    "status": "PARTIAL",
+    "implementation": "PRESENT",
+    "name": "Common service and SDK",
+    "paths": "service.py; sdk.py; cli.py; tests/test_project_contract.py",
+    "note": "Explicit CLI primary ID, compare quantity, output directory and view added; final candidate test pending.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "A5": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Worker and evidence lifecycle",
+    "paths": "service.py; storage.py; web.py; tests/test_project_contract.py",
+    "note": "Active cancellation, killed child, bounded payload, immutable terminal record; queued cancellation implemented. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "B1": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Canonical lattice and crystal builders",
+    "paths": "crystals.py; models.py; tests/test_reference.py",
+    "note": "Conventional/primitive builders, volume, density and lineage, reciprocal identity. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "B2": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Periodic neighbors and geometric measurements",
+    "paths": "crystals.py; tests/test_reference.py; tests/test_scientific_contracts.py",
+    "note": "Directed ASE image lists, 100 independent skew enumerations, deterministic ties and cutoff boundaries. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "B3": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "CIF import/export and symmetry",
+    "paths": "cifio.py; crystals.py; tests/test_reference.py; tests/test_closure.py",
+    "note": "Gemmi import/export, original tokens, occupancy, inversion expansion, ideal space groups and bijections. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "B4": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Reciprocal lattice and teaching diffraction",
+    "paths": "crystals.py; tests/test_reference.py",
+    "note": "Reciprocal/plane geometry, extinctions, grouped raw unit-scatterer intensities. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "B5": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Crystallographic assurance and examples",
+    "paths": "gallery.py; tests/test_scientific_contracts.py; tests/test_closure.py; tests/test_integration.py",
+    "note": "Nine gallery cases, translation invariance, malformed CIF, tolerance changes. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "C1": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Elastic tensor and stress kernel",
+    "paths": "elastic.py; tests/test_reference.py",
+    "note": "Independent isotropic stress/energy, cubic stability, engineering shear. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "C2": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Directional and aggregate elasticity",
+    "paths": "elastic.py; service.py; tests/test_reference.py; tests/test_scientific_contracts.py",
+    "note": "Directional Young/shear and aggregates; 100 directional isotropic cases. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "C3": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Mechanical experiment and deformation",
+    "paths": "elastic.py; service.py; scene.py; tests/test_reference.py; tests/test_scene.py",
+    "note": "Hydrostatic/shear and unit stress, load path and physical deformation. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "C4": {
+    "status": "PARTIAL",
+    "implementation": "PRESENT",
+    "name": "Property records and mechanics exchange",
+    "paths": "properties.py; models.py; units.py; exchange.py; tests/test_closure.py",
+    "note": "Final property condition/orientation and exchange witnesses added.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "C5": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Independent elasticity verification",
+    "paths": "elastic.py; tests/test_reference.py; tests/test_closure.py; tests/test_browser.py",
+    "note": "Independent energy contraction, 100 seeded rotations, Kelvin eigenvalues and mechanics gallery. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "D1": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Potential adapter and force/stress diagnostics",
+    "paths": "atomistic.py; tests/test_reference.py; tests/test_closure.py",
+    "note": "Pair force/energy, smooth switch, momentum balance and periodic stress finite differences. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "D2": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Fixed-cell relaxation",
+    "paths": "atomistic.py; tests/test_reference.py; tests/test_closure.py",
+    "note": "ASE FIRE/BFGS, fixed sites and overlap guard, pair relaxation. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "D3": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Energy-volume and bulk modulus laboratory",
+    "paths": "atomistic.py; tests/test_reference.py; tests/test_integration.py",
+    "note": "Analytic quadratic EOS, offset invariance, physical LJ sweep with nonconverged status. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "D4": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "NVE dynamics and observables",
+    "paths": "atomistic.py; tests/test_reference.py; tests/test_scientific_contracts.py",
+    "note": "Seeded replay, timestep refinement, independent SI Verlet, unwrapped MSD and species RDF. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "D5": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Atomistic falsification and gallery",
+    "paths": "atomistic.py; gallery.py; tests/test_reference.py; tests/test_integration.py",
+    "note": "All atomistic examples and analytic oracles; outputs explicitly generic model. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "E1": {
+    "status": "PARTIAL",
+    "implementation": "PRESENT",
+    "name": "Interactive project and experiment editor",
+    "paths": "web.py; static/app.js; tests/test_browser.py",
+    "note": "Real-browser unavailable backend and cancellation, run identity and stale display repaired; final browser requalification required.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "E2": {
+    "status": "PARTIAL",
+    "implementation": "PRESENT",
+    "name": "Crystal and scientific visualization",
+    "paths": "scene.py; render.py; static/app.js; tests/test_scene.py; tests/test_browser.py",
+    "note": "Selection group linkage, finite sample masking, publication label contrast and bounds; final browser/figure witness required.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "E3": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Publication and data exports",
+    "paths": "render.py; storage.py; tests/test_publication.py; tests/test_integration.py",
+    "note": "SVG parse, PNG dimensions, NPZ typed arrays, frozen SVG, hash sidecars. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "E4": {
+    "status": "PARTIAL",
+    "implementation": "PRESENT",
+    "name": "Animation timeline and MP4",
+    "paths": "render.py; scene.py; tests/test_publication.py",
+    "note": "Exact 150-frame 1080p H.264 and checksum verified on all four targets; added explicit orbit/trajectory/relaxation/strain/slice semantics require rerun.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "E5": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Complete examples and usability evidence",
+    "paths": "gallery.py; tests/test_integration.py; tests/test_browser.py; scripts/offline_smoke.py",
+    "note": "16 examples, real browser journeys and two viewports; installed matrix observed in native run 47567911936. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "F1": {
+    "status": "PARTIAL",
+    "implementation": "PRESENT",
+    "name": "Native install and packaging closure",
+    "paths": "scripts/wheelhouse.py; scripts/qualify.py; docs/INSTALL.md; THIRD_PARTY_NOTICES.md",
+    "note": "Prior 4 offline native installs passed; owner authorized Apache-2.0; final wheel with license requires requalification. No dependency bundle distributed.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "F2": {
+    "status": "PARTIAL",
+    "implementation": "PRESENT",
+    "name": "Portable interfaces and ecosystem handoffs",
+    "paths": "exchange.py; properties.py; sdk.py; tests/test_closure.py; docs/INTERCHANGE.md",
+    "note": "Neutral packets and artifact hash, unit and frame tests passed; final property conditions and CLI witnesses require rerun. Native adapters remain K5.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "F3": {
+    "status": "VERIFIED",
+    "implementation": "PRESENT",
+    "name": "Integrated science and adversarial qualification",
+    "paths": ".github/workflows/release.yml; tests/; scripts/qualify.py",
+    "note": "Integrated four-platform matrix and full media evidence observed in native run 47567911936. Prior native run: 80 passed, zero skips/failures on all four platforms.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "F4": {
+    "status": "PARTIAL",
+    "implementation": "PRESENT",
+    "name": "Performance and reproducibility baseline",
+    "paths": "benchmarks/run.py; tests/test_browser.py; scripts/offline_smoke.py",
+    "note": "All five core timing targets and both browser targets passed on four hosts; new exact ASE neighbor array parity and Windows RSS handling require rerun.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "F5": {
+    "status": "PARTIAL",
+    "implementation": "PRESENT",
+    "name": "Initial release evidence and handoff",
+    "paths": "evidence/campaigns.json; evidence/campaign-review.md; evidence/refutations.md; README.md",
+    "note": "F5 remains open until final candidate gates observed, reconciled, and release authorized.",
+    "qualified_revision": "b6a3003984735aebf6ae8053d5bb6dc6bd1cf420",
+    "qualification_run": 47567911936
+  },
+  "G1": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "G2": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "G3": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "G4": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "G5": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "H1": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "H2": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "H3": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "H4": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "H5": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "I1": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "I2": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "I3": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "I4": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "I5": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "J1": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "J2": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "J3": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "J4": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "J5": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "K1": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "K2": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "K3": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "K4": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "K5": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "L1": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "L2": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "L3": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "L4": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "L5": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  }
+}

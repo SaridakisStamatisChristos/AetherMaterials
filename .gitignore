@@ -1,0 +1,12 @@
+.venv/
+.qualification-*/
+wheelhouse-*/
+qualification/
+dist/
+build/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.hypothesis/
+workspace/
+*.amaterials/
