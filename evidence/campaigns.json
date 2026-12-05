@@ -1,123 +1,213 @@
 {
   "A1": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Platform and dependency baseline",
+    "paths": "pyproject.toml; scripts/wheelhouse.py; scripts/qualify.py; .github/workflows/release.yml",
+    "note": "Scoped Linux installation passed; exact clean installed wheel matrix pending."
   },
   "A2": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Structure and experiment contracts",
+    "paths": "models.py; service.py; contracts.py; units.py; tests/test_reference.py; tests/test_integration.py",
+    "note": "100 coordinate/reciprocal cases, finite strict scientific fields, unit fixtures."
   },
   "A3": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Revision and artifact store",
+    "paths": "storage.py; tests/test_closure.py; tests/test_integration.py; tests/test_project_contract.py",
+    "note": "Revision CAS, immutable hashes and arrays, archive round-trip, injected disk failure, orphan lock guard."
   },
   "A4": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Common service and SDK",
+    "paths": "service.py; sdk.py; cli.py; tests/test_project_contract.py",
+    "note": "Collection-aware CLI parity, typed method dispatch, unsupported method rejection."
   },
   "A5": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Worker and evidence lifecycle",
+    "paths": "service.py; storage.py; web.py; tests/test_project_contract.py",
+    "note": "Active cancellation, killed child, bounded payload, immutable terminal record; queued cancellation implemented."
   },
   "B1": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Canonical lattice and crystal builders",
+    "paths": "crystals.py; models.py; tests/test_reference.py",
+    "note": "Conventional/primitive builders, volume, density and lineage, reciprocal identity."
   },
   "B2": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Periodic neighbors and geometric measurements",
+    "paths": "crystals.py; tests/test_reference.py; tests/test_scientific_contracts.py",
+    "note": "Directed ASE image lists, 100 independent skew enumerations, deterministic ties and cutoff boundaries."
   },
   "B3": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "CIF import/export and symmetry",
+    "paths": "cifio.py; crystals.py; tests/test_reference.py; tests/test_closure.py",
+    "note": "Gemmi import/export, original tokens, occupancy, inversion expansion, ideal space groups and bijections."
   },
   "B4": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Reciprocal lattice and teaching diffraction",
+    "paths": "crystals.py; tests/test_reference.py",
+    "note": "Reciprocal/plane geometry, extinctions, grouped raw unit-scatterer intensities."
   },
   "B5": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Crystallographic assurance and examples",
+    "paths": "gallery.py; tests/test_scientific_contracts.py; tests/test_closure.py; tests/test_integration.py",
+    "note": "Nine gallery cases, translation invariance, malformed CIF, tolerance changes."
   },
   "C1": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Elastic tensor and stress kernel",
+    "paths": "elastic.py; tests/test_reference.py",
+    "note": "Independent isotropic stress/energy, cubic stability, engineering shear."
   },
   "C2": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Directional and aggregate elasticity",
+    "paths": "elastic.py; service.py; tests/test_reference.py; tests/test_scientific_contracts.py",
+    "note": "Directional Young/shear and aggregates; 100 directional isotropic cases."
   },
   "C3": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Mechanical experiment and deformation",
+    "paths": "elastic.py; service.py; scene.py; tests/test_reference.py; tests/test_scene.py",
+    "note": "Hydrostatic/shear and unit stress, load path and physical deformation."
   },
   "C4": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Property records and mechanics exchange",
+    "paths": "properties.py; models.py; units.py; exchange.py; tests/test_closure.py",
+    "note": "Property status/source, unknown conditions, SI conversion and explicit convention."
   },
   "C5": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Independent elasticity verification",
+    "paths": "elastic.py; tests/test_reference.py; tests/test_closure.py; tests/test_browser.py",
+    "note": "Independent energy contraction, 100 seeded rotations, Kelvin eigenvalues and mechanics gallery."
   },
   "D1": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Potential adapter and force/stress diagnostics",
+    "paths": "atomistic.py; tests/test_reference.py; tests/test_closure.py",
+    "note": "Pair force/energy, smooth switch, momentum balance and periodic stress finite differences."
   },
   "D2": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Fixed-cell relaxation",
+    "paths": "atomistic.py; tests/test_reference.py; tests/test_closure.py",
+    "note": "ASE FIRE/BFGS, fixed sites and overlap guard, pair relaxation."
   },
   "D3": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Energy-volume and bulk modulus laboratory",
+    "paths": "atomistic.py; tests/test_reference.py; tests/test_integration.py",
+    "note": "Analytic quadratic EOS, offset invariance, physical LJ sweep with nonconverged status."
   },
   "D4": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "NVE dynamics and observables",
+    "paths": "atomistic.py; tests/test_reference.py; tests/test_scientific_contracts.py",
+    "note": "Seeded replay, timestep refinement, independent SI Verlet, unwrapped MSD and species RDF."
   },
   "D5": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Atomistic falsification and gallery",
+    "paths": "atomistic.py; gallery.py; tests/test_reference.py; tests/test_integration.py",
+    "note": "All atomistic examples and analytic oracles; outputs explicitly generic model."
   },
   "E1": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Interactive project and experiment editor",
+    "paths": "web.py; static/app.js; tests/test_browser.py",
+    "note": "Real browser edit/run/reload/conflict/duplicate, validation and cancellation controls; no external assets."
   },
   "E2": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Crystal and scientific visualization",
+    "paths": "scene.py; render.py; static/app.js; tests/test_scene.py; tests/test_browser.py",
+    "note": "Real/reciprocal selection, occupancy markers, physical scene geometry and plots."
   },
   "E3": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Publication and data exports",
+    "paths": "render.py; storage.py; tests/test_publication.py; tests/test_integration.py",
+    "note": "SVG parse, PNG dimensions, NPZ typed arrays, frozen SVG, hash sidecars."
   },
   "E4": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Animation timeline and MP4",
+    "paths": "render.py; scene.py; tests/test_publication.py",
+    "note": "Scoped short real MP4 and encoder/cancel failures; exact 150-frame native qualification pending."
   },
   "E5": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Complete examples and usability evidence",
+    "paths": "gallery.py; tests/test_integration.py; tests/test_browser.py; scripts/offline_smoke.py",
+    "note": "16 examples, real browser journeys and two viewports; installed matrix pending."
   },
   "F1": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Native install and packaging closure",
+    "paths": "scripts/wheelhouse.py; scripts/qualify.py; docs/INSTALL.md; THIRD_PARTY_NOTICES.md",
+    "note": "Native exact hash locks/SBOM and offline installs pending; original code license requires owner selection."
   },
   "F2": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Portable interfaces and ecosystem handoffs",
+    "paths": "exchange.py; properties.py; sdk.py; tests/test_closure.py; docs/INTERCHANGE.md",
+    "note": "Neutral portable contract; no native neighboring API claims."
   },
   "F3": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Integrated science and adversarial qualification",
+    "paths": ".github/workflows/release.yml; tests/; scripts/qualify.py",
+    "note": "Integrated four-platform matrix and full media evidence pending."
   },
   "F4": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Performance and reproducibility baseline",
+    "paths": "benchmarks/run.py; tests/test_browser.py; scripts/offline_smoke.py",
+    "note": "Measured protocol implemented; final raw benchmark evidence pending, shared runners not stable baseline."
   },
   "F5": {
     "status": "OPEN",
-    "note": "Implementation candidate; individual acceptance evidence not yet established"
+    "implementation": "PRESENT",
+    "name": "Initial release evidence and handoff",
+    "paths": "evidence/campaigns.json; evidence/campaign-review.md; evidence/refutations.md; README.md",
+    "note": "Implementation reviewed; release remains unqualified until hard gates and owner license close."
   },
   "G1": {
     "status": "OPEN",
