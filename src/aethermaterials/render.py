@@ -10,7 +10,7 @@ from itertools import product
 from .models import Structure,Invalid,Unsupported
 from .storage import atomic,canonical,digest,save_npz
 from .scene import geometry,sample_index
-def figure(record,azimuth=35,elevation=25,step=None,width=1920,height=1080,deform=0.,normalized=False,broaden=False,theme="light"):
+def figure(record,azimuth=35,elevation=25,step=None,width=1920,height=1080,deform=0.,normalized=False,broaden=False,theme="light",slice_fraction=None):
     if theme not in {"light","dark","mono"}:raise Invalid("figure theme")
     if "result" not in record: raise Invalid("no scientific result to render")
     if not 200<=width<=3840 or not 200<=height<=3840: raise Invalid("figure dimensions")
@@ -19,8 +19,12 @@ def figure(record,azimuth=35,elevation=25,step=None,width=1920,height=1080,defor
     layout=(211,212) if height>width else (121,122)
     ax=fig.add_subplot(layout[0],projection="3d");ax.set_proj_type("ortho");ax.view_init(elev=elevation,azim=azimuth)
     scene=geometry(record,step or 0,deform);pos=np.asarray([p["position"] for p in scene["points"]])
-    n=min(len(pos),2000)
-    ax.scatter(*pos[:n].T,c=[t.Z for t in s.sites[:n]],cmap="gray" if theme=="mono" else "viridis",s=[35*t.occupancy for t in s.sites[:n]],depthshade=False,edgecolors="black",linewidths=.3)
+    indices=np.arange(len(pos))
+    if slice_fraction is not None:
+        if s.mode!="periodic" or not math.isfinite(slice_fraction) or not 0<=slice_fraction<=1:raise Invalid("fractional c presentation slice requires periodic structure")
+        indices=indices[(np.linalg.solve(np.asarray(scene["basis"]).T,pos.T).T[:,2]%1)<=slice_fraction+1e-12]
+    indices=indices[:2000];n=len(indices)
+    ax.scatter(*pos[indices].T,c=[s.sites[i].Z for i in indices],cmap="gray" if theme=="mono" else "viridis",s=[35*s.sites[i].occupancy for i in indices],depthshade=False,edgecolors="black",linewidths=.3)
     if s.mode=="periodic":
         verts=np.array(list(product([0,1],repeat=3)));pts=verts@np.array(scene["basis"])
         for i,j in product(range(8),repeat=2):
@@ -32,6 +36,7 @@ def figure(record,azimuth=35,elevation=25,step=None,width=1920,height=1080,defor
             from mpl_toolkits.mplot3d.art3d import Poly3DCollection
             for poly in d["plane"]["polygons"]: ax.add_collection3d(Poly3DCollection([poly["vertices_A"]],alpha=.2,facecolor="orange"))
     ax.set(xlabel="x (Å)",ylabel="y (Å)",zlabel="z (Å)",title=f"{s.label} | {n}/{len(pos)} sites")
+    if slice_fraction is not None:ax.set_title(f"Presentation c slice ≤ {slice_fraction:.2f} | {n}/{len(pos)} sites")
     if not s.ordered:ax.text2D(.02,.02,"Marker area proportional to occupancy",transform=ax.transAxes,fontsize=8)
     plot=fig.add_subplot(layout[1])
     if "peaks" in d:
@@ -116,19 +121,25 @@ def export(record,path,format=None,width=1920,height=1080,transparent=False,them
     if fmt=="npz":manifest["arrays"]={k:{"shape":list(a.shape),"dtype":a.dtype.str} for k,a in arrays.items()}
     atomic(side,canonical(manifest))
     return p
-def video(record,path,fps=30,frames=150,width=1920,height=1080,cancel=None,progress=None):
+def video(record,path,fps=30,frames=150,width=1920,height=1080,cancel=None,progress=None,view="auto"):
     if type(fps)!=int or not 1<=fps<=60 or type(frames)!=int or not 1<=frames<=600 or width%2 or height%2: raise Invalid("video bounds")
+    data=record["result"]["data"];samples=data.get("samples",[]);trace=data.get("trace",[])
+    if view=="auto":view="trajectory" if samples else "relaxation" if trace else "strain" if "F" in data else "orbit"
+    if view not in {"trajectory","relaxation","strain","orbit","slice"}:raise Invalid("animation view")
+    if view=="trajectory" and not samples or view=="relaxation" and not trace or view=="strain" and "F" not in data:raise Unsupported("requested animation needs corresponding stored scientific data")
+    if view=="slice" and record["result"]["structure"]["mode"]!="periodic":raise Unsupported("fractional slice requires a periodic structure")
+    sequence=samples if view=="trajectory" else trace if view=="relaxation" else []
     p=Path(path);p.parent.mkdir(parents=True,exist_ok=True)
     directory=p.with_suffix(".frames");directory.mkdir(exist_ok=False)
-    samples=record["result"]["data"].get("samples",[]);mapping=[]
+    mapping=[]
     for i in range(frames):
         if cancel is not None and cancel.is_set():
             atomic(directory/"mapping.json",canonical(mapping));raise InterruptedError("video cancelled; valid frames retained")
-        idx=sample_index(i,frames,len(samples)) if samples else None
+        idx=sample_index(i,frames,len(sequence)) if sequence else None
         fraction=i/max(1,frames-1)
-        fig=figure(record,azimuth=35+360*i/frames,step=idx,width=width,height=height,deform=fraction)
+        fig=figure(record,azimuth=35+360*i/frames if view=="orbit" else 35,step=idx,width=width,height=height,deform=fraction if view=="strain" else 0.,slice_fraction=fraction if view=="slice" else None)
         fig.savefig(directory/f"{i:06d}.png")
-        mapping.append({"frame":i,"video_s":i/fps,"sample_index":idx,"physical_time_fs":samples[idx]["time_fs"] if samples else None,"load_fraction":fraction if "F" in record["result"]["data"] else None})
+        mapping.append({"frame":i,"video_s":i/fps,"sample_index":idx,"physical_time_fs":samples[idx]["time_fs"] if view=="trajectory" else None,"solver_step":sequence[idx]["step"] if sequence else None,"load_fraction":fraction if view=="strain" else None,"slice_fraction":fraction if view=="slice" else None,"view":view})
         if progress:progress(i+1,frames)
     atomic(directory/"mapping.json",canonical(mapping))
     ffmpeg=shutil.which("ffmpeg");ffprobe=shutil.which("ffprobe")

@@ -13,6 +13,7 @@ from .gallery import gallery
 from .models import Invalid,Conflict
 from .render import export,video
 from .scene import geometry
+from . import __version__
 def create_app(workspace):
     root=Path(workspace).resolve();root.mkdir(parents=True,exist_ok=True)
     token=secrets.token_urlsafe(32);jobs={};media={};lock=threading.Lock();pool=ThreadPoolExecutor(max_workers=1);media_pool=ThreadPoolExecutor(max_workers=1)
@@ -22,7 +23,7 @@ def create_app(workspace):
         for j in jobs.values():j["cancel"].set()
         for j in media.values():j["cancel"].set()
         pool.shutdown(wait=True);media_pool.shutdown(wait=True)
-    app=FastAPI(title="AetherMaterials",version="0.1.0",lifespan=lifespan)
+    app=FastAPI(title="AetherMaterials",version=__version__,lifespan=lifespan)
     def project(id):return Session(safe(root,id))
     @app.middleware("http")
     async def local(request:Request,call_next):
@@ -174,7 +175,7 @@ def create_app(workspace):
         def encode():
             job["status"]="RUNNING"
             try:
-                video(r,dest,fps=data.get("fps",30),frames=data.get("frames",150),width=data.get("width",1920),height=data.get("height",1080),cancel=job["cancel"],progress=lambda i,n:job.update(completed=i,total=n))
+                video(r,dest,fps=data.get("fps",30),frames=data.get("frames",150),width=data.get("width",1920),height=data.get("height",1080),cancel=job["cancel"],progress=lambda i,n:job.update(completed=i,total=n),view=data.get("view","auto"))
                 job.update(status="OK",url=f"/api/v1/media/{vid}/file")
             except InterruptedError as e:job.update(status="CANCELLED",diagnostic=str(e))
             except Exception as e:

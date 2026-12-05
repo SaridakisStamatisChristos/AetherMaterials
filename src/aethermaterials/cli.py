@@ -15,9 +15,9 @@ def main(argv=None):
     p=sub.add_parser("validate");p.add_argument("path")
     p=sub.add_parser("import-cif");p.add_argument("file");p.add_argument("--block");p.add_argument("--out",required=True)
     p=sub.add_parser("run");p.add_argument("path");p.add_argument("--experiment");p.add_argument("--out")
-    p=sub.add_parser("compare");p.add_argument("a");p.add_argument("b")
+    p=sub.add_parser("compare");p.add_argument("a");p.add_argument("b");p.add_argument("--quantity")
     p=sub.add_parser("export");p.add_argument("run");p.add_argument("--format",choices=["svg","png","csv","json","npz"]);p.add_argument("--out",required=True)
-    p=sub.add_parser("video");p.add_argument("run");p.add_argument("--fps",type=int,default=30);p.add_argument("--frames",type=int,default=150);p.add_argument("--out",required=True)
+    p=sub.add_parser("video");p.add_argument("run");p.add_argument("--view",choices=["auto","orbit","trajectory","relaxation","strain","slice"],default="auto");p.add_argument("--fps",type=int,default=30);p.add_argument("--frames",type=int,default=150);p.add_argument("--out",required=True)
     p=sub.add_parser("exchange");p.add_argument("run");p.add_argument("--kind",choices=["structure","property","experiment","evidence"],required=True);p.add_argument("--out",required=True)
     p=sub.add_parser("archive");p.add_argument("path");p.add_argument("--out",required=True)
     p=sub.add_parser("restore");p.add_argument("file");p.add_argument("--out",required=True)
@@ -42,18 +42,27 @@ def main(argv=None):
             s=Session(a.path);current=s.current()
             if current is None:raise Invalid("empty project")
             out=bounded_run(project_experiment(current["project"],a.experiment));p=s.publish(out)
-            if a.out:atomic(a.out,canonical(out))
+            if a.out:
+                dest=Path(a.out)
+                if dest.is_dir() or not dest.suffix:dest.mkdir(parents=True,exist_ok=True);dest=dest/(out["id"]+".json")
+                atomic(dest,canonical(out))
             print(json.dumps({"id":out["id"],"path":str(p),"status":out["status"]}));return {"OK":0,"INVALID":2,"UNSUPPORTED":3,"RESOURCE_LIMIT":5,"CANCELLED":5}.get(out["status"],4)
-        elif a.cmd=="compare":out=compare(_record(a.a),_record(a.b))
+        elif a.cmd=="compare":
+            out=compare(_record(a.a),_record(a.b))
+            if a.quantity:
+                values={**out["metadata_delta"],**out["quantity_delta"]}
+                if a.quantity not in values:raise Unsupported("quantity is absent or not comparable")
+                out={"quantity":a.quantity,"delta":values[a.quantity],"input_hashes":out["input_hashes"]}
         elif a.cmd=="export":out={"path":str(export(_record(a.run),a.out,a.format))}
-        elif a.cmd=="video":out={"path":str(video(_record(a.run),a.out,a.fps,a.frames))}
+        elif a.cmd=="video":out={"path":str(video(_record(a.run),a.out,a.fps,a.frames,view=a.view))}
         elif a.cmd=="exchange":
             r=_record(a.run)
             if a.kind=="property":
                 from .models import PropertyRecord
                 d=r["result"]["data"]
                 if "stiffness_Pa" not in d:raise Unsupported("no qualified elastic property in run")
-                payload=PropertyRecord(quantity="elastic_stiffness",value=tuple(x for row in d["stiffness_Pa"] for x in row),unit="Pa",status="USER_ASSUMED",source="Specified constitutive model inputs; run "+r["input_hash"],frame="Cartesian crystal",convention="engineering_voigt_xx_yy_zz_yz_xz_xy",valid_domain="small strain linear elasticity",unknown_conditions_reason="temperature/pressure not supplied").model_dump(mode="json")
+                prov=d["property_provenance"]
+                payload=PropertyRecord(quantity="elastic_stiffness",value=tuple(x for row in d["stiffness_Pa"] for x in row),unit="Pa",status="USER_ASSUMED",source=prov["source"]+"; run "+r["input_hash"],frame=prov["frame"],convention="engineering_voigt_xx_yy_zz_yz_xz_xy",orientation=((1,0,0),(0,1,0),(0,0,1)),valid_domain="small strain linear elasticity",temperature_K=prov["temperature_K"],pressure_Pa=prov["pressure_Pa"],unknown_conditions_reason=prov["unknown_conditions_reason"]).model_dump(mode="json")
             else:payload={"structure":r["result"]["structure"],"experiment":r["experiment"],"evidence":r}[a.kind]
             out=write_exchange(a.out,a.kind,payload,run=r)
         elif a.cmd=="archive":

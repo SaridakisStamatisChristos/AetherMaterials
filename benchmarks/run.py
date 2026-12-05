@@ -14,7 +14,10 @@ def rss():
         from ctypes import wintypes
         class PMC(ctypes.Structure):
             _fields_=[("cb",wintypes.DWORD),("PageFaultCount",wintypes.DWORD)]+[(k,ctypes.c_size_t) for k in ("PeakWorkingSetSize","WorkingSetSize","QuotaPeakPagedPoolUsage","QuotaPagedPoolUsage","QuotaPeakNonPagedPoolUsage","QuotaNonPagedPoolUsage","PagefileUsage","PeakPagefileUsage")]
-        c=PMC();c.cb=ctypes.sizeof(c);ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.windll.kernel32.GetCurrentProcess(),ctypes.byref(c),c.cb)
+        c=PMC();c.cb=ctypes.sizeof(c)
+        get_process=ctypes.windll.kernel32.GetCurrentProcess;get_process.restype=wintypes.HANDLE
+        get_memory=ctypes.windll.psapi.GetProcessMemoryInfo;get_memory.argtypes=[wintypes.HANDLE,ctypes.POINTER(PMC),wintypes.DWORD];get_memory.restype=wintypes.BOOL
+        if not get_memory(get_process(),ctypes.byref(c),c.cb):raise OSError("GetProcessMemoryInfo failed")
         return c.PeakWorkingSetSize
     import resource
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*(1024 if sys.platform!="darwin" else 1)
@@ -30,6 +33,13 @@ def main():
     count=len(neighbors(s,3))
     ase_result=neighbor_list("ijSDd",as_atoms(s),3.,self_interaction=False)
     assert count==len(ase_result[0])
+    ids=[t.id for t in s.sites]
+    direct={(ids[i],ids[j],tuple(n)):(D,d) for i,j,n,D,d in zip(*ase_result)}
+    wrapped={(r["i"],r["j"],tuple(r["image"])):(r["displacement_A"],r["distance_A"]) for r in neighbors(s,3)}
+    assert direct.keys()==wrapped.keys()
+    for key in direct:
+        np.testing.assert_allclose(direct[key][0],wrapped[key][0],atol=1e-12,rtol=1e-12)
+        np.testing.assert_allclose(direct[key][1],wrapped[key][1],atol=1e-12,rtol=1e-12)
     # Equivalent numerical neighbor arrays; wrapper additionally serializes rows.
     w=[measure("512-site directed neighbor list wrapper",lambda:neighbors(s,3),meta={"sites":512,"cutoff_A":3,"directed_images":count},target=3),measure("direct ASE neighbor arrays",lambda:neighbor_list("ijSDd",as_atoms(s),3.,self_interaction=False),meta={"sites":512,"cutoff_A":3,"directed_images":count,"output":"numeric arrays; no row materialization"})]
     d=diffraction(q,1.05,90)

@@ -137,7 +137,7 @@ def validate_project(data):
 def project_experiment(data,id=None):
     p=validate_project(data)
     if isinstance(p,Project):return p.select(id)
-    if id is not None and id!=p.name:raise Invalid("unknown experiment")
+    if id is not None and id not in {p.name,"primary"}:raise Invalid("unknown experiment")
     return p
 
 def estimate_bytes(exp):
