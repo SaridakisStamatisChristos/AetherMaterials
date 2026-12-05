@@ -99,11 +99,32 @@ def test_browser_journeys(studio,tmp_path):
         page.evaluate('() => {let e=JSON.parse(document.getElementById("editor").value);e.method="dft";document.getElementById("editor").value=JSON.stringify(e);document.getElementById("editor").dispatchEvent(new Event("change"))}')
         expect(page.locator("#validation")).to_contain_text("UNSUPPORTED")
         create("nve-lj")
-        page.locator('input[data-field="steps"]').fill("20000");page.locator('input[data-field="steps"]').press("Tab")
-        page.locator('input[data-field="sample_stride"]').fill("1000");page.locator('input[data-field="sample_stride"]').press("Tab")
+        # Submit a single coherent, valid scientific request, not two
+        # separately committed numeric-field edits that can race on Chromium.
+        exp=json.loads(page.locator("#editor").input_value())
+        exp["parameters"].update(steps=20000,sample_stride=1000,temperature_K=0.,dt_fs=0.1)
+        from aethermaterials.service import parse_experiment,estimate_bytes
+        estimate_bytes(parse_experiment(exp))
+        page.locator("#editor").fill(json.dumps(exp))
+        page.locator("#editor").press("Tab")
+        expect(page.locator("#validation")).to_contain_text("VALID — nve")
         page.click("#save");expect(page.locator("#status")).to_have_text("Saved")
-        page.click("#run");expect(page.locator("#status")).to_have_text(re.compile("Running saved revision|QUEUED|RUNNING"),timeout=10000)
-        page.click("#cancel");expect(page.locator("#status")).to_have_text("CANCELLED",timeout=60000)
+        pid=page.locator("#projects").input_value()
+        saved=page.evaluate("(id) => api('/projects/'+id)",pid)["project"]
+        assert saved["parameters"]==exp["parameters"],saved
+        with page.expect_response(lambda response: response.request.method=="POST" and response.url.endswith("/projects/"+pid+"/runs")) as submitted:
+            page.click("#run")
+        job=submitted.value.json();assert submitted.value.status==202,job
+        expect(page.locator("#status")).to_have_text(re.compile("Running saved revision|QUEUED|RUNNING"),timeout=10000)
+        page.click("#cancel")
+        try:
+            expect(page.locator("#status")).to_have_text("CANCELLED",timeout=60000)
+        except AssertionError as exc:
+            terminal=page.evaluate("(id) => api('/runs/'+id)",job["id"])
+            raise AssertionError(f"Cancellation failed: {terminal}") from exc
+        terminal=page.evaluate("(id) => api('/runs/'+id)",job["id"])
+        assert terminal["status"]=="CANCELLED" and "result" not in terminal
+        assert terminal["experiment"]["parameters"]==saved["parameters"]
         expect(page.locator("#scene")).to_have_attribute("data-site-count","0")
         page.set_viewport_size({"width":800,"height":600})
         for control in ("new","save","run","cancel","export","video"):expect(page.locator("#"+control)).to_be_visible()

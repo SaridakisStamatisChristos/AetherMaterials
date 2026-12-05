@@ -57,13 +57,15 @@ def create_app(workspace):
     def examples():return {k:v.model_dump(mode="json") for k,v in gallery().items()}
     @app.post("/api/v1/validate")
     async def validate(req:Request):
-        from .service import parse_experiment
-        from .models import Unsupported
+        from .service import parse_experiment,estimate_bytes
+        from .models import Unsupported,ResourceLimit
         data=await body(req)
         try:
             exp=parse_experiment(data)
+            estimate_bytes(exp)
             return {"status":"VALID","method":exp.method}
         except Unsupported as e:return JSONResponse({"status":"UNSUPPORTED","diagnostic":str(e)},422)
+        except ResourceLimit as e:return JSONResponse({"status":"RESOURCE_LIMIT","diagnostic":str(e)},422)
         except ValueError as e:return JSONResponse({"status":"INVALID","diagnostic":str(e)},422)
     @app.post("/api/v1/projects")
     async def create(req:Request):

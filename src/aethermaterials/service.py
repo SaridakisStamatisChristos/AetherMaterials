@@ -71,6 +71,10 @@ class Dynamics(Pair):
     seed: Annotated[int,Field(strict=True,ge=0,lt=2**64)]=1
     temperature_K: FiniteFloat=20.
     remove_com: bool=True
+    @model_validator(mode="after")
+    def valid_controls(self):
+        if self.sample_stride>self.steps or not 0<self.dt_fs<=5 or not 0<=self.temperature_K<=5000:raise Invalid("invalid NVE controls")
+        return self
 class Observables(Dynamics):
     rmax: FiniteFloat=3.
     bins: int=40

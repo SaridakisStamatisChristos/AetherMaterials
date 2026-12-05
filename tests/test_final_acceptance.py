@@ -64,3 +64,10 @@ def test_property_conditions_and_orientation(tmp_path):
     assert read_exchange(tmp_path/"p.json")["payload"]==payload
     for bad in ({"orientation":[[1,0,0],[0,2,0],[0,0,1]]},{"convention":""},{"unit":"m"},{"temperature_K":None}):
         with pytest.raises(ValueError):PropertyRecord.model_validate({**payload,**bad})
+
+
+def test_invalid_nve_request_rejected_before_publication():
+    from aethermaterials.service import parse_experiment
+    e=gallery()["nve-lj"].model_dump(mode="json")
+    e["parameters"]["sample_stride"]=e["parameters"]["steps"]+1
+    with pytest.raises(ValueError):parse_experiment(e)
