@@ -12,6 +12,16 @@ from .crystals import as_atoms,neighbors
 from pydantic import Field,FiniteFloat,model_validator
 from typing import Annotated,Literal
 
+class GuardedLJ(LennardJones):
+    """Reject overlaps on every calculator call, not merely the input geometry."""
+    def calculate(self,atoms=None,properties=None,system_changes=None):
+        from ase.neighborlist import neighbor_list
+        from ase.calculators.calculator import all_changes
+        if atoms is not None:
+            d=neighbor_list("d",atoms,.2*self.parameters.sigma,self_interaction=False)
+            if len(d):raise Invalid("LJ overlap during calculation")
+        return super().calculate(atoms,properties if properties is not None else ["energy"],system_changes if system_changes is not None else all_changes)
+
 class Potential(Strict):
     epsilon_eV: Annotated[FiniteFloat,Field(gt=0,le=100)]
     sigma_A: Annotated[FiniteFloat,Field(gt=0,le=100)]
@@ -30,7 +40,7 @@ def setup(s,p):
     a=as_atoms(s)
     for row in neighbors(s,p.cutoff_A):
         if row["distance_A"]<.2*p.sigma_A: raise Invalid("near-overlap before LJ calculation")
-    a.calc=LennardJones(epsilon=p.epsilon_eV,sigma=p.sigma_A,rc=p.cutoff_A,ro=p.switch_A if p.switch_A is not None else .66*p.cutoff_A,smooth=p.cutoff_mode=="smooth")
+    a.calc=GuardedLJ(epsilon=p.epsilon_eV,sigma=p.sigma_A,rc=p.cutoff_A,ro=p.switch_A if p.switch_A is not None else .66*p.cutoff_A,smooth=p.cutoff_mode=="smooth")
     return a,p
 def snapshot(a):
     energy=float(a.get_potential_energy());forces=a.get_forces()
@@ -55,7 +65,7 @@ def relax(s,potential,method="FIRE",fmax=.001,steps=300,fixed=()):
         f=a.get_forces(); trace.append({"step":len(trace),"energy_eV":float(a.get_potential_energy()),"max_force_eV_A":float(np.max(np.linalg.norm(f,axis=1))),"positions_A":a.positions.tolist()})
     opt=(FIRE if method=="FIRE" else BFGS)(a,logfile=None)
     opt.attach(record,interval=1); opt.run(fmax=fmax,steps=steps)
-    result=derived(s,a); f=as_atoms(result);f.calc=a.calc
+    result=derived(s,a); f,_=setup(result,p)
     if fixed: f.set_constraint(a.constraints)
     max_force=float(np.max(np.linalg.norm(f.get_forces(),axis=1)))
     return {"status":"OK" if max_force<=fmax else "NONCONVERGED","model_status":"MODEL_COMPUTED","structure":result.model_dump(mode="json"),"trace":trace,"max_force_eV_A":max_force,"potential":p.model_dump(),"warning":"Local relaxation of generic LJ model"}
@@ -68,12 +78,16 @@ def fit_eos(volumes,energies):
     v0=mid-scale*c[1]/(2*c[0])
     if not v.min()<v0<v.max(): raise Invalid("unbracketed minimum")
     return {"V0_A3":float(v0),"B0_eV_A3":float(v0*2*c[0]/scale**2),"residual_eV":(e-e.mean()-X@c).tolist(),"condition":float(np.linalg.cond(X))}
-def eos(s,potential,scales=(.85,.925,1.,1.075,1.15)):
+def eos(s,potential,scales=(.85,.925,1.,1.075,1.15),relax_internal=False,fmax=.001,relax_steps=200):
     s.require_bulk(); volumes=[]; energies=[]
     if not 5<=len(scales)<=30 or len(set(scales))!=len(scales): raise Invalid("EOS scales")
     for scale in scales:
         if not .5<=scale<=2: raise Invalid("volume scale")
         d=Structure.model_validate({**s.model_dump(),"cell_A":(s.cell*scale**(1/3)).tolist()})
+        if relax_internal:
+            rr=relax(d,potential,fmax=fmax,steps=relax_steps)
+            if rr["status"]!="OK":return {"status":"NONCONVERGED","diagnostic":"internal relaxation did not converge","volumes_A3":volumes,"energies_eV":energies}
+            d=Structure.model_validate(rr["structure"])
         volumes.append(d.volume); energies.append(evaluate_potential(d,potential)["energy_eV"])
     out={"volumes_A3":volumes,"energies_eV":energies,"model_status":"MODEL_COMPUTED","potential":Potential.model_validate(potential).model_dump()}
     try: out.update(fit_eos(volumes,energies));out["status"]="OK"
@@ -100,10 +114,12 @@ def simulate(s,potential,dt_fs=1.,steps=100,sample_stride=10,seed=1,temperature_
         dyn.run(1)
         if k%sample_stride==0 or k==steps: record(k)
     e=np.array([r["E_eV"] for r in samples]); denom=max(abs(e[0]),abs(samples[0]["U_eV"])+samples[0]["K_eV"],n*p.epsilon_eV*1e-12)
-    return {"samples":samples,"seed":seed,"initial_velocity_A_fs":initial.tolist(),"dof":dof,"drift":float(np.max(np.abs(e-e[0]))/denom),"drift_denominator_eV":denom,"potential":p.model_dump(),"model_status":"MODEL_COMPUTED","warning":"Finite generic LJ NVE trajectory; not a measured material"}
+    drift=float(np.max(np.abs(e-e[0]))/denom)
+    slope=float(np.polyfit([r["time_fs"] for r in samples],e-e[0],1)[0])
+    return {"status":"OK" if drift<=.01 else "NUMERIC_FAILURE","drift_limit":.01,"drift_slope_eV_fs":slope,"absolute_drift_eV_per_atom":float(np.max(np.abs(e-e[0]))/n),"samples":samples,"seed":seed,"initial_velocity_A_fs":initial.tolist(),"dof":dof,"drift":float(np.max(np.abs(e-e[0]))/denom),"drift_denominator_eV":denom,"potential":p.model_dump(),"model_status":"MODEL_COMPUTED","warning":"Finite generic LJ NVE trajectory; not a measured material"}
 def msd(samples,remove_com=False):
     x=np.array([r["positions_A"] for r in samples]); d=x-x[0]
-    if remove_com: d-=d.mean(axis=1,keepdims=True)
+    if remove_com: d-=d.mean(axis=1,keepdims=True) # geometric centroid, not mass-weighted COM; legacy option
     return np.mean(np.sum(d*d,axis=2),axis=1).tolist()
 def rdf(s,samples,rmax,bins=40):
     s.require_bulk();n=len(s.sites)

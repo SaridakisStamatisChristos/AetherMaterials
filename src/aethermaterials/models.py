@@ -124,4 +124,9 @@ class PropertyRecord(Strict):
             raise Invalid("missing conditions require reason")
         if (self.value is None)!=(self.status=="UNKNOWN"): raise Invalid("unknown value/status mismatch")
         if self.unit not in {"Pa","GPa","eV/A^3","J/m^3","kg/m^3","K","1"}: raise Invalid("unsupported unit")
+        if isinstance(self.value,tuple):
+            if self.convention not in {"engineering_voigt_xx_yy_zz_yz_xz_xy","cartesian_row_major","scalar_series"}:raise Invalid("explicit tensor convention required")
+            if self.convention=="engineering_voigt_xx_yy_zz_yz_xz_xy" and len(self.value) not in (6,36):raise Invalid("Voigt tensor size")
+            if self.convention=="cartesian_row_major" and len(self.value)!=9:raise Invalid("Cartesian tensor size")
+        if self.status=="MEASURED_REPORTED" and self.source.lower().startswith(("generic lj","synthetic","model computed")):raise Invalid("modeled result cannot be labeled measured")
         return self

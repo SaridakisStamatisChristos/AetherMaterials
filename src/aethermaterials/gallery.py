@@ -34,7 +34,7 @@ def gallery():
       "skew-neighbor":("geometry",skew,{"cutoff_A":2.}),
       "cif-occupancy":("cif",None,{"text":CIF}),
       "miller-planes":("geometry",f,{"hkl":[1,1,1]}),
-      "symmetry-tolerance":("symmetry",f,{"tolerances_A":[1e-5,.001,.01]}),
+      "symmetry-tolerance":("symmetry",Structure.model_validate({**crystal("fcc",4.,18).model_dump(),"sites":[{**t.model_dump(),"coordinates":(0.0004,0,0) if i==0 else t.coordinates} for i,t in enumerate(crystal("fcc",4.,18).sites)]}),{"tolerances_A":[1e-5,.001,.01]}),
       "isotropic-tension":("mechanics",f,{}),
       "cubic-anisotropy":("mechanics",f,{"model":"cubic","C44":75e9}),
       "lj-pair":("potential",PAIR,{"potential":P}),

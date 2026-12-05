@@ -7,3 +7,7 @@ from .atomistic import Potential,evaluate_potential,relax,eos,simulate,rdf,msd
 from .service import Experiment,run,bounded_run,compare,doctor
 from .render import export,video
 from .exchange import read_exchange,write_exchange
+
+from .crystals import shells,measure,broaden_diffraction
+from .units import convert
+from .properties import si,import_property,export_property

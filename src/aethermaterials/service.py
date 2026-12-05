@@ -6,7 +6,7 @@ from pydantic import Field, FiniteFloat, model_validator
 import numpy as np
 from .models import Strict,Structure,Budget,Invalid,Unsupported,ResourceLimit
 from .storage import digest,canonical,decode
-from .crystals import crystal,supercell,neighbors,symmetry,reciprocal,diffraction,plane
+from .crystals import crystal,supercell,neighbors,shells,symmetry,reciprocal,diffraction,plane,broaden_diffraction
 from .elastic import isotropic,cubic,apply,directional,aggregates
 from .atomistic import Potential,evaluate_potential,relax,eos,fit_eos,simulate,rdf,msd
 from .cifio import parse_cif
@@ -51,6 +51,9 @@ class Relaxation(Pair):
     fixed: tuple[str,...]=()
 class EOS(Pair):
     scales: tuple[FiniteFloat,...]=(.85,.925,1.,1.075,1.15)
+    relax_internal: bool=False
+    fmax: FiniteFloat=.001
+    relax_steps: int=200
 class Dynamics(Pair):
     dt_fs: FiniteFloat=1.
     steps: int=100
@@ -95,8 +98,9 @@ def compute(exp):
         s,source=parse_cif(p["text"].encode(),p["block"])
         result={"source":source}
     elif exp.method=="geometry":
-        result={"neighbors":neighbors(s,p["cutoff_A"]),"reciprocal_A_inv":reciprocal(s).tolist(),"plane":plane(s,p["hkl"])}
-    elif exp.method=="diffraction": result=diffraction(s,**p)
+        result={"neighbors":neighbors(s,p["cutoff_A"]),"shells":shells(s,p["cutoff_A"]),"reciprocal_A_inv":reciprocal(s).tolist(),"plane":plane(s,p["hkl"])}
+    elif exp.method=="diffraction":
+        result=diffraction(s,**p);result["broadened"]=broaden_diffraction(result)
     elif exp.method=="symmetry":
         if not 1<=len(p["tolerances_A"])<=20: raise ResourceLimit("tolerance sweep")
         result={"sweep":[symmetry(s,t,p["angle_tolerance"]) for t in p["tolerances_A"]]}
@@ -130,6 +134,9 @@ def run(exp,run_id=None):
     status=data["data"].get("status")
     status=status if status in {"NONCONVERGED","NUMERIC_FAILURE"} else "OK"
     record={"id":run_id or uuid.uuid4().hex,"schema_version":"1.0","status":status,"input_hash":digest(exp.model_dump(mode="json")),"experiment":exp.model_dump(mode="json"),"environment":doctor(),"started":start,"ended":time.time(),"result":data,"classification":"MODEL_COMPUTED" if exp.method in {"mechanics","potential","relax","eos","nve","rdf-msd","diffraction"} else "DERIVED_STRUCTURE"}
+    from .units import CONSTANTS
+    record["constants"]=CONSTANTS;record["environment_hash"]=digest(record["environment"])
+    record["unit_conventions"]={"length":"A","energy":"eV","time":"fs","stress":"tensile positive","elastic_stress":"Pa","atomistic_stress":"eV/A^3","strain":"engineering Voigt xx yy zz yz xz xy"}
     canonical(record)
     return record
 
@@ -137,13 +144,18 @@ def _worker(payload,id,out):
     try:
         record=run(Experiment.model_validate(decode(payload)),id)
         out.put(("OK",canonical(record)))
-    except Exception as e:
-        out.put(("ERROR",str(e)))
+    except Unsupported as e:out.put(("UNSUPPORTED",str(e)))
+    except ResourceLimit as e:out.put(("RESOURCE_LIMIT",str(e)))
+    except ValueError as e:out.put(("INVALID",str(e)))
+    except Exception as e:out.put(("NUMERIC_FAILURE",str(e)))
 
 def bounded_run(exp,cancel=None,run_id=None):
     """Spawn child with timeout, cancellation and parent-owned publication."""
     exp=Experiment.model_validate(exp); id=run_id or uuid.uuid4().hex
     payload=canonical(exp.model_dump(mode="json"))
+    if exp.method in {"nve","rdf-msd"}:
+        p=METHODS[exp.method].model_validate(exp.parameters);n=len(exp.structure.sites) if exp.structure else len(exp.crystal.build().sites)
+        if n*(p.steps//max(1,p.sample_stride)+2)*1024>exp.budget.max_memory_MiB*1024**2:raise ResourceLimit("estimated trajectory object memory")
     ctx=mp.get_context("spawn"); q=ctx.Queue(maxsize=1);p=ctx.Process(target=_worker,args=(payload,id,q))
     p.start(); start=time.monotonic()
     try:
@@ -154,7 +166,7 @@ def bounded_run(exp,cancel=None,run_id=None):
             except queue.Empty:
                 if not p.is_alive(): return {"id":id,"status":"NUMERIC_FAILURE","diagnostic":"worker exited without result"}
                 continue
-            if kind=="ERROR": return {"id":id,"status":"NUMERIC_FAILURE","diagnostic":result}
+            if kind!="OK": return {"id":id,"status":kind,"diagnostic":result,"input_hash":digest(exp.model_dump(mode="json"))}
             if len(result)>exp.budget.max_memory_MiB*1024**2: return {"id":id,"status":"RESOURCE_LIMIT","diagnostic":"result byte budget"}
             return decode(result)
     finally:
