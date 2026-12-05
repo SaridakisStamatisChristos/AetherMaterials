@@ -11,15 +11,17 @@ from .storage import Session,safe,decode
 from .service import Experiment,bounded_run,doctor,compare
 from .gallery import gallery
 from .models import Invalid,Conflict
-from .render import export
+from .render import export,video
+from .scene import geometry
 def create_app(workspace):
     root=Path(workspace).resolve();root.mkdir(parents=True,exist_ok=True)
-    token=secrets.token_urlsafe(32);jobs={};lock=threading.Lock();pool=ThreadPoolExecutor(max_workers=1)
+    token=secrets.token_urlsafe(32);jobs={};media={};lock=threading.Lock();pool=ThreadPoolExecutor(max_workers=1);media_pool=ThreadPoolExecutor(max_workers=1)
     @asynccontextmanager
     async def lifespan(app):
         yield
         for j in jobs.values():j["cancel"].set()
-        pool.shutdown(wait=True)
+        for j in media.values():j["cancel"].set()
+        pool.shutdown(wait=True);media_pool.shutdown(wait=True)
     app=FastAPI(title="AetherMaterials",version="0.1.0",lifespan=lifespan)
     def project(id):return Session(safe(root,id))
     @app.middleware("http")
@@ -120,6 +122,42 @@ def create_app(workspace):
     def cancel(id:str):
         if id not in jobs:raise HTTPException(404,"unknown run")
         jobs[id]["cancel"].set();return {"id":id}
+    @app.get("/api/v1/runs/{id}/scene")
+    def scene(id:str,sample:int=0,deform:float=0.,space:str="real"):
+        r=result(id)
+        if "result" not in r:raise HTTPException(422,"no scene")
+        try:return geometry(r,sample,deform,space)
+        except ValueError as e:raise HTTPException(422,str(e))
+    @app.post("/api/v1/runs/{id}/video",status_code=202)
+    async def start_video(id:str,req:Request):
+        data=await body(req);r=result(id)
+        if "result" not in r:raise HTTPException(422,"no scientific result")
+        with lock:
+            if any(j["status"] in {"QUEUED","RUNNING"} for j in media.values()):raise HTTPException(429,"media worker busy")
+            vid=uuid.uuid4().hex;job={"status":"QUEUED","cancel":threading.Event(),"completed":0};media[vid]=job
+        dest=safe(safe(root,"exports"),vid+".mp4")
+        def encode():
+            job["status"]="RUNNING"
+            try:
+                video(r,dest,fps=data.get("fps",30),frames=data.get("frames",150),width=data.get("width",1920),height=data.get("height",1080),cancel=job["cancel"],progress=lambda i,n:job.update(completed=i,total=n))
+                job.update(status="OK",url=f"/api/v1/media/{vid}/file")
+            except InterruptedError as e:job.update(status="CANCELLED",diagnostic=str(e))
+            except Exception as e:job.update(status="FAILED",diagnostic=str(e))
+        media_pool.submit(encode);return {"id":vid}
+    @app.get("/api/v1/media/{id}")
+    def media_status(id:str):
+        if id not in media:raise HTTPException(404,"unknown media job")
+        return {k:v for k,v in media[id].items() if k!="cancel"}
+    @app.post("/api/v1/media/{id}/cancel")
+    def cancel_media(id:str):
+        if id not in media:raise HTTPException(404,"unknown media job")
+        media[id]["cancel"].set();return {"id":id}
+    @app.get("/api/v1/media/{id}/file")
+    def media_file(id:str):
+        from fastapi.responses import FileResponse
+        p=safe(safe(root,"exports"),id+".mp4")
+        if not p.is_file():raise HTTPException(404,"video absent")
+        return FileResponse(p,filename=p.name)
     @app.post("/api/v1/runs/{id}/exports")
     async def exports(id:str,req:Request):
         data=await body(req);fmt=data.get("format","png")
@@ -127,7 +165,7 @@ def create_app(workspace):
         r=result(id)
         if "result" not in r:raise HTTPException(422,"no scientific result to export")
         p=safe(root,"exports");p.mkdir(exist_ok=True)
-        dest=safe(p,id+"."+fmt);export(r,dest,fmt)
+        dest=safe(p,id+"."+fmt);export(r,dest,fmt,width=data.get("width",1920),height=data.get("height",1080),theme=data.get("theme","light"),transparent=bool(data.get("transparent",False)),normalized=bool(data.get("normalized",False)),broaden=bool(data.get("broaden",False)))
         return {"url":f"/api/v1/runs/{id}/artifacts/{fmt}"}
     @app.get("/api/v1/runs/{id}/artifacts/{fmt}")
     def artifact(id:str,fmt:str):
