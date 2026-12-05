@@ -8,7 +8,7 @@ from importlib.resources import files
 from fastapi import FastAPI,Request,HTTPException
 from fastapi.responses import HTMLResponse,JSONResponse,Response
 from .storage import Session,safe,decode
-from .service import Experiment,bounded_run,doctor,compare
+from .service import Experiment,bounded_run,doctor,compare,project_experiment,validate_project,Project,NamedExperiment
 from .gallery import gallery
 from .models import Invalid,Conflict
 from .render import export,video
@@ -75,16 +75,18 @@ def create_app(workspace):
         except Exception as e:raise HTTPException(422,str(e))
         return {"hash":h}
     @app.post("/api/v1/projects/{id}/runs",status_code=202)
-    def submit(id:str):
+    def submit(id:str,experiment_id:str|None=None):
         s=project(id);current=s.current()
         if current is None:raise HTTPException(404,"unknown project")
+        try:exp=project_experiment(current["project"],experiment_id)
+        except ValueError as e:raise HTTPException(422,str(e))
         with lock:
             if sum(j["status"] in {"QUEUED","RUNNING"} for j in jobs.values())>=3:raise HTTPException(429,"queue full")
             rid=uuid.uuid4().hex;j={"status":"QUEUED","cancel":threading.Event(),"project":id};jobs[rid]=j
         def execute():
             j["status"]="RUNNING"
             try:
-                r=bounded_run(current["project"],j["cancel"],rid)
+                r=bounded_run(exp,j["cancel"],rid)
             except Exception as e:
                 from .models import ResourceLimit,Unsupported
                 status="RESOURCE_LIMIT" if isinstance(e,ResourceLimit) else "UNSUPPORTED" if isinstance(e,Unsupported) else "INVALID" if isinstance(e,ValueError) else "NUMERIC_FAILURE"
@@ -93,6 +95,25 @@ def create_app(workspace):
             except Exception:j["status"]="NUMERIC_FAILURE"
         pool.submit(execute)
         return {"id":rid,"status":"QUEUED","revision":current["hash"]}
+    @app.get("/api/v1/projects/{id}/experiments")
+    def experiments(id:str):
+        current=project(id).current()
+        if current is None:raise HTTPException(404,"unknown project")
+        p=validate_project(current["project"])
+        return {"active":p.active_experiment,"experiments":[x.model_dump(mode="json") for x in p.experiments]} if isinstance(p,Project) else {"active":"primary","experiments":[{"id":"primary","experiment":p.model_dump(mode="json")}]}
+    @app.post("/api/v1/projects/{id}/experiments")
+    async def add_experiment(id:str,req:Request):
+        data=await body(req);session=project(id);current=session.current()
+        if current is None:raise HTTPException(404,"unknown project")
+        try:
+            p=validate_project(current["project"])
+            if not isinstance(p,Project):p=Project(project_id=id,name=p.name,experiments=[NamedExperiment(id="primary",experiment=p)],active_experiment="primary")
+            new=NamedExperiment(id=uuid.uuid4().hex,experiment=Experiment.model_validate(data["experiment"]))
+            proposed=Project.model_validate({**p.model_dump(mode="json"),"experiments":[*[x.model_dump(mode="json") for x in p.experiments],new.model_dump(mode="json")],"active_experiment":new.id})
+            h=session.save_revision(data["expected_revision"],proposed)
+            return {"hash":h,"experiment_id":new.id}
+        except Conflict as e:raise HTTPException(409,str(e))
+        except ValueError as e:raise HTTPException(422,str(e))
     @app.get("/api/v1/projects/{id}/runs")
     def history(id:str):return project(id).list_runs()
     @app.get("/api/v1/projects/{id}/revisions")

@@ -6,7 +6,9 @@ def write_exchange(path,kind,payload):
     packet={"schema_version":"1.0","kind":kind,"payload":payload,"hash":digest(payload)}
     validate(packet);atomic(path,canonical(packet));return packet
 def validate(packet):
-    if set(packet)!={"schema_version","kind","payload","hash"} or packet["schema_version"]!="1.0" or digest(packet["payload"])!=packet["hash"]:raise Invalid("invalid exchange envelope")
+    from .contracts import ExchangeEnvelope
+    ExchangeEnvelope.model_validate(packet)
+    if set(packet)!={"schema_version","kind","payload","hash"} or digest(packet["payload"])!=packet["hash"]:raise Invalid("invalid exchange envelope")
     p=packet["payload"];k=packet["kind"]
     if k=="structure":Structure.model_validate(p)
     elif k=="property":PropertyRecord.model_validate(p)

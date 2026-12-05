@@ -20,6 +20,7 @@ def main():
         cwd=Path(tmp)
         capture(runtime,["-m","aethermaterials","doctor","--json"],"doctor.json",cwd)
         capture(runtime,[root/"scripts/offline_smoke.py"],"offline-smoke.json",cwd)
+        capture(runtime,[root/"scripts/write_schemas.py",output/"schemas"],"schema-generation.log",cwd)
         capture(runtime,["-m","aethermaterials","new",cwd/"test project","--example","fcc-cell"],"cli-new.json",cwd)
         capture(runtime,["-m","aethermaterials","run",cwd/"test project","--out",cwd/"result.json"],"cli-run.json",cwd)
         capture(test,["-m","playwright","install","chromium"],"browser-install.log",cwd)

@@ -130,7 +130,8 @@ class Session:
         return self.save_revision(expected_revision,p)
     def publish(self,run):
         # Content-addressed artifact staged before a single terminal manifest commit.
-        if run.get("status") not in {"OK","INVALID","UNSUPPORTED","NONCONVERGED","NUMERIC_FAILURE","RESOURCE_LIMIT","CANCELLED","PARTIAL"}:raise Invalid("terminal status required")
+        from .contracts import RunManifest
+        RunManifest.model_validate(run)
         p=safe(safe(self.path,"runs"),run["id"]+".json")
         lock=safe(p.parent,run["id"]+".lock");lock.parent.mkdir(parents=True,exist_ok=True)
         try:fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY)

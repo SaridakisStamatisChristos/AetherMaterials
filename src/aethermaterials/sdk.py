@@ -16,3 +16,5 @@ from .exchange import adapter_capabilities
 
 from .crystals import minimum_images
 from .elastic import directional_shear
+
+from .service import Project,NamedExperiment,project_experiment,estimate_bytes
