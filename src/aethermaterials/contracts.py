@@ -29,10 +29,25 @@ class RunManifest(Strict):
             from .storage import digest
             if digest(self.environment)!=self.environment_hash:raise Invalid("environment hash mismatch")
         return self
+class ExchangeArtifact(Strict):
+    path: Annotated[str,Field(min_length=1,max_length=512)]
+    media_type: str
+    sha256: Annotated[str,Field(pattern=r"^[a-f0-9]{64}$")]
+    bytes: Annotated[int,Field(strict=True,ge=0,le=200*1024**2)]
+    arrays: dict | None=None
+    units: dict
 class ExchangeEnvelope(Strict):
-    schema_version: Literal["1.0"]="1.0"
+    schema_version: Literal["aether.exchange.v1"]="aether.exchange.v1"
     kind: Literal["structure","property","experiment","evidence"]
+    producer: str
+    producer_version: str
+    run_id: str | None=None
+    input_sha256: Annotated[str,Field(pattern=r"^[a-f0-9]{64}$")]
+    status: Literal["OK","INVALID","UNSUPPORTED","NONCONVERGED","NUMERIC_FAILURE","RESOURCE_LIMIT","CANCELLED","PARTIAL","USER_ASSUMED","MEASURED_REPORTED","MODEL_COMPUTED","SYNTHETIC","UNKNOWN"]
     payload: dict
     hash: Annotated[str,Field(pattern=r"^[a-f0-9]{64}$")]
+    artifacts: tuple[ExchangeArtifact,...]=()
+    provenance: dict
+    limitations: tuple[str,...]
 def schemas():
     return {"structure-v1":Structure.model_json_schema(),"experiment-v1":Experiment.model_json_schema(),"project-v1":Project.model_json_schema(),"run-v1":RunManifest.model_json_schema(),"property-v1":PropertyRecord.model_json_schema(),"exchange-v1":ExchangeEnvelope.model_json_schema()}
