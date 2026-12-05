@@ -32,6 +32,7 @@ def figure(record,azimuth=35,elevation=25,step=None,width=1920,height=1080,defor
             from mpl_toolkits.mplot3d.art3d import Poly3DCollection
             for poly in d["plane"]["polygons"]: ax.add_collection3d(Poly3DCollection([poly["vertices_A"]],alpha=.2,facecolor="orange"))
     ax.set(xlabel="x (Å)",ylabel="y (Å)",zlabel="z (Å)",title=f"{s.label} | {n}/{len(pos)} sites")
+    if not s.ordered:ax.text2D(.02,.02,"Marker area proportional to occupancy",transform=ax.transAxes,fontsize=8)
     plot=fig.add_subplot(layout[1])
     if "peaks" in d:
         y=np.array([p["I_raw"] for p in d["peaks"]]);scale=max(y,default=0) if normalized else 1
@@ -62,7 +63,9 @@ def figure(record,azimuth=35,elevation=25,step=None,width=1920,height=1080,defor
         fig.set_facecolor("#101b2c")
         for a in fig.axes:
             a.set_facecolor("#101b2c");a.tick_params(colors="#e5edf6")
-            for label in (a.title,a.xaxis.label,a.yaxis.label):label.set_color("#e5edf6")
+            for label in (a.title,a.xaxis.label,a.yaxis.label,*([a.zaxis.label] if hasattr(a,"zaxis") else []),*a.texts):label.set_color("#e5edf6")
+            if hasattr(a,"zaxis"):a.zaxis.set_tick_params(colors="#e5edf6")
+            for spine in a.spines.values():spine.set_color("#74849a")
     fig.suptitle("AetherMaterials | "+record["classification"]+" | "+record["status"],color="#e5edf6" if theme=="dark" else "black")
     return fig
 def export(record,path,format=None,width=1920,height=1080,transparent=False,theme="light",normalized=False,broaden=False):

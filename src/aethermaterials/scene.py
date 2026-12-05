@@ -18,7 +18,7 @@ def geometry(record,sample=0,deform=0.,space="real"):
         from .crystals import reciprocal
         basis=reciprocal(s)
         rows=d.get("reflections",[])
-        points=[{"id":",".join(map(str,row["hkl"])),"position":(np.array(row["hkl"])@basis).tolist(),"occupancy":1.,"Z":0,"I_raw":row["I_raw"]} for row in rows]
+        points=[{"id":",".join(map(str,row["hkl"])),"position":(np.array(row["hkl"])@basis).tolist(),"occupancy":1.,"Z":0,"I_raw":row["I_raw"],"peak_group":row["peak_group"]} for row in rows]
         return {"space":space,"unit":"A^-1","basis":basis.tolist(),"points":points,"polygons":[],"edges":[]}
     if not math.isfinite(deform) or not 0<=deform<=1:raise Invalid("deformation fraction")
     cell=s.cell if s.mode=="periodic" else None
