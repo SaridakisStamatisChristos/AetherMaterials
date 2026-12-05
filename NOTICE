@@ -1,4 +1,5 @@
 AetherMaterials
-Original computational laboratory implementation, 2026.
+Copyright 2026 AetherMaterials contributors.
+Licensed under the Apache License, Version 2.0; see LICENSE.
 Scientific dependencies are installed separately. See THIRD_PARTY_NOTICES.md.
-All generic models and synthetic examples are teaching/research calculations, not experimental material data.
+Generic models and synthetic examples are teaching/research calculations, not experimental material data.

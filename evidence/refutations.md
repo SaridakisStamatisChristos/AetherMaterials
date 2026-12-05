@@ -13,3 +13,5 @@
 
 - F-009 (native run 47561970747, Ubuntu 3.12): string predicate in Playwright triggered CSP eval prohibition. Repair test predicate as a function without enabling unsafe-eval.
 - F-010 (same run, Windows 3.11 and 3.12): download timed out, followed by server navigation timeout; subprocess stdout was piped but not drained after startup, a plausible platform-specific pipe backpressure deadlock. Redirect server logs to file, retain diagnostics, separate explicit download action from preview. No timeout or security relaxation. Reverification required.
+
+- Final artifact inspection (run 47567911936): peak-group highlighting did not propagate consistently, masked chart gaps could be connected, stale JSON key ordering could mislabel a result, and dark z-axis label lacked contrast. Repair browser selection/masking/identity, renderer labels, explicit animation views and direct ASE equivalence. Added final acceptance witnesses; requalification required.
