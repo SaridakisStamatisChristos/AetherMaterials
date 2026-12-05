@@ -1,0 +1,21 @@
+"use strict";
+const $=id=>document.getElementById(id),token=document.querySelector('meta[name=aether-token]').content;
+let examples={},id=null,revision=null,rid=null,record=null;
+function status(x){$("status").textContent=x}
+async function api(path,method="GET",body){const r=await fetch("/api/v1"+path,{method,headers:{"Content-Type":"application/json","x-aether-token":token},body:body===undefined?undefined:JSON.stringify(body)});if(!r.ok)throw Error(r.status+" "+await r.text());return r.json()}
+function options(el,values){el.replaceChildren(...values.map(x=>{let o=document.createElement("option");o.value=x;o.textContent=x;return o}))}
+function guard(fn){return async()=>{try{await fn()}catch(e){status(e.message)}}}
+async function refresh(){options($("projects"),await api("/projects"))}
+async function openProject(pid){let p=await api("/projects/"+pid);id=pid;revision=p.hash;$("editor").value=JSON.stringify(p.project,null,2);$("revision").textContent=revision;status("Loaded revision")}
+$("new").onclick=guard(async()=>{let p=await api("/projects","POST",examples[$("example").value]);await refresh();await openProject(p.id)});
+$("open").onclick=guard(()=>openProject($("projects").value));
+$("save").onclick=guard(async()=>{let p=await api("/projects/"+id,"PUT",{expected_revision:revision,project:JSON.parse($("editor").value)});revision=p.hash;$("revision").textContent=revision;status("Saved")});
+$("run").onclick=guard(async()=>{if(!id)throw Error("Create or open a project first");let j=await api("/projects/"+id+"/runs","POST");rid=j.id;status("Running saved revision");let target=rid;while(target===rid){let r=await api("/runs/"+target);status(r.status);if(!["QUEUED","RUNNING"].includes(r.status)){record=r;$("result").textContent=JSON.stringify(r.result?.metadata??r,null,2);if(r.result){$("sample").max=(r.result.data.samples?.length??1)-1;$("sample").value=0;draw();let p=await api("/runs/"+target+"/exports","POST",{format:"png"});$("figure").src=p.url}break}await new Promise(r=>setTimeout(r,300))}});
+$("cancel").onclick=guard(async()=>{if(rid)await api("/runs/"+rid+"/cancel","POST")});
+$("export").onclick=guard(async()=>{if(!record?.result)throw Error("Run an experiment first");let p=await api("/runs/"+rid+"/exports","POST",{format:"png"});let a=document.createElement("a");a.href=p.url;a.download=rid+".png";a.click()});
+function draw(){if(!record?.result)return;let s=record.result.structure,d=record.result.data,c=$("scene"),ctx=c.getContext("2d");ctx.clearRect(0,0,c.width,c.height);let a=Number($("azimuth").value)*Math.PI/180,e=Number($("elevation").value)*Math.PI/180;
+function project(p){let x=p[0]*Math.cos(a)-p[1]*Math.sin(a),y=p[0]*Math.sin(a)+p[1]*Math.cos(a);return [x,y*Math.sin(e)-p[2]*Math.cos(e),y*Math.cos(e)+p[2]*Math.sin(e)]}
+function cart(p){return s.cell_A?[0,1,2].map(j=>p.reduce((sum,v,i)=>sum+v*s.cell_A[i][j],0)):p}
+let sample=d.samples?.[Number($("sample").value)],ps=sample?.positions_A??s.sites.map(t=>cart(t.coordinates));let vertices=[];if(s.cell_A)for(let i=0;i<8;i++)vertices.push(cart([i&1,(i>>1)&1,(i>>2)&1]));let points=ps.slice(0,2000).map(project),v=vertices.map(project),all=points.concat(v);let xs=all.map(p=>p[0]),ys=all.map(p=>p[1]),cx=(Math.max(...xs)+Math.min(...xs))/2,cy=(Math.max(...ys)+Math.min(...ys))/2,scale=.8*Math.min(c.width/Math.max(.1,Math.max(...xs)-Math.min(...xs)),c.height/Math.max(.1,Math.max(...ys)-Math.min(...ys)));function screen(p){return [c.width/2+(p[0]-cx)*scale,c.height/2+(p[1]-cy)*scale]}ctx.strokeStyle="#7890a9";for(let i=0;i<v.length;i++)for(let j of [1,2,4])if((i&j)===0){ctx.beginPath();ctx.moveTo(...screen(v[i]));ctx.lineTo(...screen(v[i|j]));ctx.stroke()}let order=points.map((p,i)=>[p,i]).sort((a,b)=>a[0][2]-b[0][2]);for(let [p,i] of order){let [x,y]=screen(p);ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fillStyle="hsl("+((s.sites[i].Z*37)%360)+" 70% 65%)";ctx.globalAlpha=s.sites[i].occupancy;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle="#dce8f4";ctx.stroke()}ctx.fillStyle="#dce8f4";ctx.fillText("Orthographic | "+points.length+"/"+ps.length+" sites | sample "+$("sample").value,12,20)}
+for(let k of ["azimuth","elevation","sample"])$(k).oninput=draw;
+guard(async()=>{examples=await api("/examples");options($("example"),Object.keys(examples));await refresh();status("Ready | local CPU")})();

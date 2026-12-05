@@ -1,0 +1,242 @@
+{
+  "A1": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "A2": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "A3": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "A4": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "A5": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "B1": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "B2": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "B3": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "B4": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "B5": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "C1": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "C2": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "C3": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "C4": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "C5": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "D1": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "D2": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "D3": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "D4": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "D5": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "E1": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "E2": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "E3": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "E4": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "E5": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "F1": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "F2": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "F3": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "F4": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "F5": {
+    "status": "OPEN",
+    "note": "Implementation candidate; individual acceptance evidence not yet established"
+  },
+  "G1": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "G2": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "G3": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "G4": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "G5": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "H1": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "H2": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "H3": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "H4": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "H5": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "I1": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "I2": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "I3": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "I4": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "I5": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "J1": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "J2": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "J3": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "J4": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "J5": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "K1": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "K2": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "K3": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "K4": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "K5": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "L1": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "L2": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "L3": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "L4": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  },
+  "L5": {
+    "status": "OPEN",
+    "note": "Research expansion preserved; not implemented"
+  }
+}

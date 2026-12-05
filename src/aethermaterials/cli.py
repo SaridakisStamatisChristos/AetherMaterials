@@ -1,0 +1,63 @@
+import argparse,json,sys
+from pathlib import Path
+from .storage import Session,read,atomic,canonical
+from .gallery import gallery
+from .service import Experiment,run,doctor,compare
+from .render import export,video
+from .exchange import write_exchange
+from .models import Invalid,Unsupported,ResourceLimit,Conflict
+def main(argv=None):
+    parser=argparse.ArgumentParser(prog="aethermaterials")
+    sub=parser.add_subparsers(dest="cmd",required=True)
+    p=sub.add_parser("doctor");p.add_argument("--json",action="store_true")
+    p=sub.add_parser("gallery");p.add_argument("action",choices=["list"])
+    p=sub.add_parser("new");p.add_argument("path");p.add_argument("--example",choices=list(gallery()),required=True)
+    p=sub.add_parser("validate");p.add_argument("path")
+    p=sub.add_parser("import-cif");p.add_argument("file");p.add_argument("--block");p.add_argument("--out",required=True)
+    p=sub.add_parser("run");p.add_argument("path");p.add_argument("--experiment");p.add_argument("--out")
+    p=sub.add_parser("compare");p.add_argument("a");p.add_argument("b")
+    p=sub.add_parser("export");p.add_argument("run");p.add_argument("--format",choices=["svg","png","csv","json","npz"]);p.add_argument("--out",required=True)
+    p=sub.add_parser("video");p.add_argument("run");p.add_argument("--fps",type=int,default=30);p.add_argument("--frames",type=int,default=150);p.add_argument("--out",required=True)
+    p=sub.add_parser("exchange");p.add_argument("run");p.add_argument("--kind",choices=["structure","experiment","evidence"],required=True);p.add_argument("--out",required=True)
+    p=sub.add_parser("serve");p.add_argument("--workspace",default="workspace");p.add_argument("--port",type=int,default=8766)
+    a=parser.parse_args(argv)
+    try:
+        if a.cmd=="doctor":out=doctor()
+        elif a.cmd=="gallery":out=list(gallery())
+        elif a.cmd=="new":
+            s=Session(a.path);out={"revision":s.save_revision(None,gallery()[a.example].model_dump(mode="json"))}
+        elif a.cmd=="validate":out=Session(a.path).current()
+        elif a.cmd=="import-cif":
+            with open(a.file,"rb") as f:raw=f.read(20*1024**2+1)
+            from .cifio import parse_cif
+            parse_cif(raw,a.block)
+            e=Experiment(name=Path(a.file).stem,method="cif",parameters={"text":raw.decode(),"block":a.block})
+            out={"revision":Session(a.out).save_revision(None,e.model_dump(mode="json"))}
+        elif a.cmd=="run":
+            s=Session(a.path);current=s.current()
+            if current is None:raise Invalid("empty project")
+            out=run(current["project"]);p=s.publish(out)
+            if a.out:atomic(a.out,canonical(out))
+            print(json.dumps({"id":out["id"],"path":str(p),"status":out["status"]}));return 0 if out["status"]=="OK" else 4
+        elif a.cmd=="compare":out=compare(_record(a.a),_record(a.b))
+        elif a.cmd=="export":out={"path":str(export(_record(a.run),a.out,a.format))}
+        elif a.cmd=="video":out={"path":str(video(_record(a.run),a.out,a.fps,a.frames))}
+        elif a.cmd=="exchange":
+            r=_record(a.run);payload={"structure":r["result"]["structure"],"experiment":r["experiment"],"evidence":r}[a.kind];out=write_exchange(a.out,a.kind,payload)
+        elif a.cmd=="serve":
+            import uvicorn
+            from .web import create_app
+            uvicorn.run(create_app(a.workspace),host="127.0.0.1",port=a.port);return 0
+        print(json.dumps(out,allow_nan=False));return 0
+    except Unsupported as e:code=3
+    except ResourceLimit as e:code=5
+    except (OSError,Conflict) as e:code=6
+    except (ValueError,TypeError) as e:code=2
+    print(str(e),file=sys.stderr);return code
+def _record(path):
+    r=read(path)
+    if "run" in r:
+        from .storage import digest
+        if digest(r["run"])!=r["hash"]:raise Invalid("run hash mismatch")
+        return r["run"]
+    return r
