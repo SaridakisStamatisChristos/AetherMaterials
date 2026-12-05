@@ -88,6 +88,9 @@ def test_rotation_energy():
         if np.linalg.det(Q)<0:Q[:,0]*=-1
         e=rng.normal(size=(3,3))*.001;e=(e+e.T)/2
         a=apply(C,strain=voigt(e,True))
-        b=apply(rotate(C,Q),strain=voigt(Q@e@Q.T,True))
+        Cr=rotate(C,Q)
+        K=np.diag([1,1,1,2**.5,2**.5,2**.5])
+        np.testing.assert_allclose(np.linalg.eigvalsh(K@C@K),np.linalg.eigvalsh(K@Cr@K),rtol=1e-10)
+        b=apply(Cr,strain=voigt(Q@e@Q.T,True))
         assert a["energy_J_m3"]==pytest.approx(b["energy_J_m3"],rel=1e-10)
         np.testing.assert_allclose(a["principal_Pa"],b["principal_Pa"],rtol=1e-9,atol=1e-5)

@@ -1,0 +1,79 @@
+"""Real installed-browser journeys; external network requests are blocked and fail the test."""
+import subprocess,sys,time,json,re
+from pathlib import Path
+import pytest
+from playwright.sync_api import sync_playwright,expect
+
+@pytest.fixture(scope="module")
+def studio(tmp_path_factory):
+    workspace=tmp_path_factory.mktemp("browser workspace")
+    p=subprocess.Popen([sys.executable,"-m","aethermaterials","serve","--workspace",str(workspace),"--port","0"],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
+    try:
+        # CLI prints the actual loopback URL from its bound socket.
+        url=p.stdout.readline().strip()
+        assert re.fullmatch(r"http://127\.0\.0\.1:[0-9]+",url),url
+        import urllib.request
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(url,timeout=.5).close();break
+            except OSError:time.sleep(.1)
+        else:raise AssertionError("studio did not start")
+        yield url
+    finally:
+        p.terminate()
+        try:p.wait(timeout=20)
+        except subprocess.TimeoutExpired:p.kill();p.wait()
+
+def test_browser_journeys(studio,tmp_path):
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(headless=True)
+        page=browser.new_page(viewport={"width":1280,"height":720},accept_downloads=True)
+        external=[]
+        def route(r):
+            if r.request.url.startswith(studio+"/"):r.continue_()
+            else:external.append(r.request.url);r.abort()
+        page.route("**/*",route)
+        errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
+        page.goto(studio)
+        expect(page.locator("#status")).to_contain_text("Ready")
+        def create(name):
+            page.select_option("#example",name);page.click("#new")
+            expect(page.locator("#status")).to_have_text("Created project")
+        def run():
+            page.click("#run")
+            expect(page.locator("#status")).to_have_text("OK",timeout=60000)
+        create("fcc-cell");run()
+        expect(page.locator("#result")).to_contain_text('"site_count": 4')
+        initial=json.loads(page.locator("#result").inner_text())
+        assert initial["volume_A3"]==pytest.approx(64)
+        page.locator('input[data-field="a_A"]').fill("5");page.locator('input[data-field="a_A"]').press("Tab")
+        page.click("#save");expect(page.locator("#status")).to_have_text("Saved")
+        run();assert json.loads(page.locator("#result").inner_text())["volume_A3"]==pytest.approx(125)
+        pid=page.locator("#projects").input_value()
+        page.reload();expect(page.locator("#status")).to_contain_text("Ready")
+        page.select_option("#projects",pid);page.click("#open");expect(page.locator("#status")).to_have_text("Loaded revision")
+        assert json.loads(page.locator("#editor").input_value())["crystal"]["a_A"]==5
+        page.click("#loadrun");expect(page.locator("#status")).to_have_text("OK")
+        page.select_option("#tablemode","sites");page.locator('#table tr[data-key]').first.click()
+        expect(page.locator("#selection")).to_contain_text("s0")
+        with page.expect_download() as dl:page.click("#export")
+        f=tmp_path/"figure.png";dl.value.save_as(f)
+        from PIL import Image
+        assert Image.open(f).size==(1920,1080)
+        page.screenshot(path=str(tmp_path/"studio.png"),full_page=True)
+        import os,shutil
+        evidence=os.environ.get("AETHER_EVIDENCE_DIR")
+        if evidence:
+            shutil.copyfile(f,Path(evidence)/"browser-figure.png")
+            shutil.copyfile(tmp_path/"studio.png",Path(evidence)/"browser-studio.png")
+        for name in ("cif-occupancy","isotropic-tension","nve-lj","diamond"):
+            create(name);run();expect(page.locator("#table")).not_to_be_empty()
+        page.select_option("#space","reciprocal")
+        page.select_option("#tablemode","reflections")
+        page.locator('#table tr[data-key]').first.click()
+        expect(page.locator("#selection")).to_contain_text(",")
+        page.set_viewport_size({"width":800,"height":600})
+        for control in ("new","save","run","cancel","export","video"):expect(page.locator("#"+control)).to_be_visible()
+        assert not external,external
+        assert not errors,errors
+        browser.close()

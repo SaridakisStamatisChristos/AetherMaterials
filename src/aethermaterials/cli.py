@@ -47,7 +47,14 @@ def main(argv=None):
         elif a.cmd=="serve":
             import uvicorn
             from .web import create_app
-            uvicorn.run(create_app(a.workspace),host="127.0.0.1",port=a.port);return 0
+            import socket
+            sock=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
+            try:
+                sock.bind(("127.0.0.1",a.port));sock.listen(128)
+                print("http://127.0.0.1:"+str(sock.getsockname()[1]),flush=True)
+                uvicorn.Server(uvicorn.Config(create_app(a.workspace),host="127.0.0.1",port=a.port)).run(sockets=[sock])
+            finally:sock.close()
+            return 0
         print(json.dumps(out,allow_nan=False));return 0
     except Unsupported as e:code=3;message=str(e)
     except ResourceLimit as e:code=5;message=str(e)

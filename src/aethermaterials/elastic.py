@@ -54,4 +54,9 @@ def rotate(C,R):
         old=R.T@tensor(e,True)@R
         sig=R@tensor(C@voigt(old,True))@R.T
         out.append(voigt(sig))
-    return stable(np.array(out).T)
+    rotated=np.array(out).T
+    # The exact rotated fourth-order tensor has major symmetry. Reconcile
+    # floating-point roundoff only after checking a scale-aware backward error.
+    err=np.linalg.norm(rotated-rotated.T,ord="fro")
+    if err>64*np.finfo(float).eps*np.linalg.norm(rotated,ord="fro"):raise Invalid("rotation violates major symmetry")
+    return stable((rotated+rotated.T)/2)
