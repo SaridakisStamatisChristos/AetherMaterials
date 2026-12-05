@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from importlib.resources import files
 from fastapi import FastAPI,Request,HTTPException
 from fastapi.responses import HTMLResponse,JSONResponse,Response
-from .storage import Session,safe,decode
+from .storage import Session,safe,decode,digest,read,file_sha
 from .service import Experiment,bounded_run,doctor,compare,project_experiment,validate_project,Project,NamedExperiment
 from .gallery import gallery
 from .models import Invalid,Conflict
@@ -92,7 +92,7 @@ def create_app(workspace):
         except ValueError as e:raise HTTPException(422,str(e))
         with lock:
             if sum(j["status"] in {"QUEUED","RUNNING"} for j in jobs.values())>=3:raise HTTPException(429,"queue full")
-            rid=uuid.uuid4().hex;j={"status":"QUEUED","cancel":threading.Event(),"project":id};jobs[rid]=j
+            rid=uuid.uuid4().hex;j={"status":"QUEUED","cancel":threading.Event(),"project":id,"experiment":exp.model_dump(mode="json")};jobs[rid]=j
         def execute():
             j["status"]="RUNNING"
             try:
@@ -100,9 +100,9 @@ def create_app(workspace):
             except Exception as e:
                 from .models import ResourceLimit,Unsupported
                 status="RESOURCE_LIMIT" if isinstance(e,ResourceLimit) else "UNSUPPORTED" if isinstance(e,Unsupported) else "INVALID" if isinstance(e,ValueError) else "NUMERIC_FAILURE"
-                r={"id":rid,"status":status,"diagnostic":str(e),"input_hash":current["hash"]}
+                r={"id":rid,"status":status,"diagnostic":str(e),"input_hash":digest(j["experiment"]),"experiment":j["experiment"],"environment":doctor()}
             try:s.publish(r);j["status"]=r["status"]
-            except Exception:j["status"]="NUMERIC_FAILURE"
+            except Exception as e:j.update(status="NUMERIC_FAILURE",diagnostic="publication failed: "+str(e))
         j["future"]=pool.submit(execute)
         return {"id":rid,"status":"QUEUED","revision":current["hash"]}
     @app.get("/api/v1/projects/{id}/experiments")
@@ -148,13 +148,14 @@ def create_app(workspace):
         j=jobs[id]
         if j["status"] in {"QUEUED","RUNNING"}:return {"id":id,"status":j["status"]}
         try:return project(j["project"]).result(id)
-        except Exception:return {"id":id,"status":j["status"]}
+        except Exception as e:return {"id":id,"status":"NUMERIC_FAILURE","diagnostic":j.get("diagnostic",str(e))}
     @app.post("/api/v1/runs/{id}/cancel")
     def cancel(id:str):
         if id not in jobs:raise HTTPException(404,"unknown run")
         j=jobs[id];j["cancel"].set()
-        if j.get("future") and j["future"].cancel():
-            project(j["project"]).publish({"id":id,"status":"CANCELLED","diagnostic":"cancelled before execution"});j["status"]="CANCELLED"
+        with lock:
+            if j.get("future") and not j["future"].done() and j["future"].cancel():
+                project(j["project"]).publish({"id":id,"status":"CANCELLED","diagnostic":"cancelled before execution","experiment":j["experiment"],"input_hash":digest(j["experiment"]),"environment":doctor()});j["status"]="CANCELLED"
         return {"id":id}
     @app.get("/api/v1/runs/{id}/scene")
     def scene(id:str,sample:int=0,deform:float=0.,space:str="real"):
@@ -176,7 +177,9 @@ def create_app(workspace):
                 video(r,dest,fps=data.get("fps",30),frames=data.get("frames",150),width=data.get("width",1920),height=data.get("height",1080),cancel=job["cancel"],progress=lambda i,n:job.update(completed=i,total=n))
                 job.update(status="OK",url=f"/api/v1/media/{vid}/file")
             except InterruptedError as e:job.update(status="CANCELLED",diagnostic=str(e))
-            except Exception as e:job.update(status="FAILED",diagnostic=str(e))
+            except Exception as e:
+                from .models import Unsupported
+                job.update(status="UNSUPPORTED" if isinstance(e,Unsupported) else "FAILED",diagnostic=str(e))
         media_pool.submit(encode);return {"id":vid}
     @app.get("/api/v1/media/{id}")
     def media_status(id:str):
@@ -190,7 +193,8 @@ def create_app(workspace):
     def media_file(id:str):
         from fastapi.responses import FileResponse
         p=safe(safe(root,"exports"),id+".mp4")
-        if not p.is_file():raise HTTPException(404,"video absent")
+        side=p.with_suffix(".mp4.json")
+        if not p.is_file() or not side.is_file() or read(side).get("video_sha256")!=file_sha(p):raise HTTPException(404,"qualified video absent")
         return FileResponse(p,filename=p.name)
     @app.post("/api/v1/runs/{id}/exports")
     async def exports(id:str,req:Request):
@@ -205,6 +209,7 @@ def create_app(workspace):
     def artifact(id:str,fmt:str):
         from fastapi.responses import FileResponse
         p=safe(safe(root,"exports"),id+"."+fmt)
-        if not p.is_file():raise HTTPException(404,"artifact absent")
+        side=p.with_suffix(p.suffix+".manifest.json")
+        if not p.is_file() or not side.is_file() or read(side).get("sha256")!=file_sha(p):raise HTTPException(404,"complete artifact absent")
         return FileResponse(p,filename=p.name)
     return app

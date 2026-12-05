@@ -67,6 +67,7 @@ def load_npz(path,expected=None,max_bytes=200*1024**2):
     if expected is not None and descriptors!=expected:raise Invalid("NPZ descriptor mismatch")
     with np.load(path,allow_pickle=False,max_header_size=10000) as archive:
         arrays={k:archive[k] for k in archive.files}
+    if any(not np.all(np.isfinite(a)) for a in arrays.values()):raise Invalid("nonfinite stored numeric array")
     return arrays,descriptors
 def save_npz(path,arrays):
     import numpy as np
@@ -112,8 +113,8 @@ class Session:
         lock=safe(self.path,"revision.lock")
         try: fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY)
         except FileExistsError: raise Conflict("workspace locked; recover after confirming owner exited")
-        os.write(fd,str(os.getpid()).encode());os.fsync(fd)
         try:
+            os.write(fd,str(os.getpid()).encode());os.fsync(fd)
             current=self.current()
             if (current["hash"] if current else None)!=expected_revision: raise Conflict("stale revision")
             h=digest(p); atomic(safe(safe(self.path,"revisions"),h+".json"),canonical(p))
@@ -203,24 +204,32 @@ class Session:
         from .service import bounded_run,project_experiment
         exp=project_experiment(experiment if experiment is not None else self.current()["project"],experiment_id)
         with self._job_lock:
-            if sum(not f.done() for f,_ in self._jobs.values())>=3:raise ResourceLimit("job queue full")
+            if sum(not f.done() for f,_,_ in self._jobs.values())>=3:raise ResourceLimit("job queue full")
             if self._worker is None:self._worker=ThreadPoolExecutor(max_workers=1)
             rid=uuid.uuid4().hex;cancel=threading.Event()
+            snapshot=exp.model_dump(mode="json")
             def execute():
-                try:r=bounded_run(exp,cancel,rid)
-                except ResourceLimit as e:r={"id":rid,"status":"RESOURCE_LIMIT","diagnostic":str(e)}
+                from .models import Unsupported
+                from .service import doctor
+                try:r=bounded_run(snapshot,cancel,rid)
+                except Exception as e:
+                    status="RESOURCE_LIMIT" if isinstance(e,ResourceLimit) else "UNSUPPORTED" if isinstance(e,Unsupported) else "INVALID" if isinstance(e,ValueError) else "NUMERIC_FAILURE"
+                    r={"id":rid,"status":status,"diagnostic":str(e),"experiment":snapshot,"input_hash":digest(snapshot),"environment":doctor()}
                 self.publish(r);return r
-            self._jobs[rid]=(self._worker.submit(execute),cancel)
+            self._jobs[rid]=(self._worker.submit(execute),cancel,snapshot)
         return rid
     def wait(self,id,timeout=None):
         if id not in self._jobs:return self.result(id)
-        future=self._jobs[id][0]
-        if future.cancelled():return self.result(id)
+        with self._job_lock:
+            future=self._jobs[id][0]
+            if future.cancelled():return self.result(id)
         return future.result(timeout=timeout)
     def cancel(self,id):
         if id in self._jobs:
-            future,event=self._jobs[id];event.set()
-            if future.cancel():self.publish({"id":id,"status":"CANCELLED","diagnostic":"cancelled before execution"})
+            from .service import doctor
+            with self._job_lock:
+                future,event,snapshot=self._jobs[id];event.set()
+                if not future.done() and future.cancel():self.publish({"id":id,"status":"CANCELLED","diagnostic":"cancelled before execution","experiment":snapshot,"input_hash":digest(snapshot),"environment":doctor()})
     def close(self):
         if self._worker:self._worker.shutdown(wait=True,cancel_futures=False)
     def archive(self,destination):
@@ -260,6 +269,13 @@ class Session:
                     atomic(p,raw)
             session=cls(stage)
             if session.current() is None:raise Invalid("missing project")
+            from .service import validate_project
+            for rev in (stage/"revisions").glob("*.json"):
+                data=read(rev)
+                if not valid_hash(rev.stem) or digest(data)!=rev.stem:raise Invalid("archive revision identity mismatch")
+                validate_project(data)
+            for source_file in (stage/"inputs").glob("*.cif"):
+                if not valid_hash(source_file.stem) or file_sha(source_file)!=source_file.stem:raise Invalid("archive CIF identity mismatch")
             for rid in session.list_runs():session.result(rid)
             os.replace(stage,dest)
         return cls(dest)

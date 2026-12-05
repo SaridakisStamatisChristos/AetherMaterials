@@ -145,7 +145,11 @@ def estimate_bytes(exp):
     import math
     n=len(exp.structure.sites) if exp.structure else (8*math.prod(exp.crystal.repeat) if exp.crystal else 1)
     if exp.crystal is not None:
-        n=len(exp.crystal.build().sites)
+        c=exp.crystal
+        counts={"sc":1,"bcc":2,"fcc":4,"diamond":8,"rocksalt":8,"hcp":2}
+        primitives={"bcc":1,"fcc":1,"diamond":2,"rocksalt":2}
+        n=(primitives.get(c.kind,counts[c.kind]) if c.primitive else counts[c.kind])*math.prod(c.repeat)
+        if n>10000:raise ResourceLimit("supercell site preflight")
     p=METHODS[exp.method].model_validate(exp.parameters)
     # Objects, arrays and serialization; no promise of OS-wide process RSS cap.
     size=1024*n+1024**2
@@ -251,6 +255,7 @@ def bounded_run(exp,cancel=None,run_id=None,*,_worker_target=None):
                 continue
             if kind!="OK": return failure(kind,result)
             if len(result)>exp.budget.max_memory_MiB*1024**2: return failure("RESOURCE_LIMIT","result byte budget")
+            if cancel is not None and cancel.is_set():return failure("CANCELLED")
             return decode(result,exp.budget.max_memory_MiB*1024**2)
     finally:
         if p.is_alive(): p.terminate()
