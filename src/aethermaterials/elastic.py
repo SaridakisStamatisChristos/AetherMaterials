@@ -60,3 +60,10 @@ def rotate(C,R):
     err=np.linalg.norm(rotated-rotated.T,ord="fro")
     if err>64*np.finfo(float).eps*np.linalg.norm(rotated,ord="fro"):raise Invalid("rotation violates major symmetry")
     return stable((rotated+rotated.T)/2)
+
+def directional_shear(C,n,m):
+    C=stable(C);n=finite(n,(3,));m=finite(m,(3,))
+    if not np.isclose(np.linalg.norm(n),1,atol=1e-10,rtol=0) or not np.isclose(np.linalg.norm(m),1,atol=1e-10,rtol=0) or abs(n@m)>1e-10:raise Invalid("orthonormal shear directions required")
+    sig=np.outer(n,m)+np.outer(m,n)
+    eps=tensor(np.linalg.solve(C,voigt(sig)),True)
+    return float(1/(2*m@eps@n))

@@ -25,14 +25,44 @@ def parse_cif(raw,block=None):
     small=gemmi.make_small_structure_from_block(b)
     cell=small.cell
     a=np.array([list(cell.orthogonalize(gemmi.Fractional(*v))) for v in [(1,0,0),(0,1,0),(0,0,1)]])
+    if not np.all(np.isfinite(a)) or np.linalg.det(a)<=0 or np.linalg.cond(a)>1e8:raise Invalid("invalid CIF cell")
     ops=list(b.find_values("_space_group_symop_operation_xyz")) or list(b.find_values("_symmetry_equiv_pos_as_xyz"))
     if ops: operations=[gemmi.Op(str(x).strip("'\x22")) for x in ops]
     elif small.spacegroup_hm:
         sg=gemmi.find_spacegroup_by_name(small.spacegroup_hm)
         if sg is None: raise Invalid("unrecognized declared space group")
         operations=list(sg.operations())
-    else: operations=[gemmi.Op("x,y,z")]
-    if len(operations)*len(small.sites)>100000: raise ResourceLimit("CIF expansion bound")
+    else:
+        number=b.find_value("_space_group_IT_number") or b.find_value("_symmetry_Int_Tables_number")
+        hall=b.find_value("_space_group_name_Hall")
+        sg=None
+        if hall:
+            name=hall.strip("'\x22")
+            sg=next((x for x in gemmi.spacegroup_table() if x.hall==name),None)
+            if sg is None:raise Invalid("unknown Hall space group")
+        elif number:
+            sg=gemmi.find_spacegroup_by_number(int(number))
+            if sg is None:raise Invalid("unknown space group number")
+        operations=list(sg.operations()) if sg is not None else [gemmi.Op("x,y,z")]
+    if not 1<=len(operations)<=384 or len(operations)*len(small.sites)>100000: raise ResourceLimit("CIF expansion bound")
+    # Integer rotations and translations on Gemmi's fixed denominator. Verify
+    # identity, uniqueness, closure, and the lattice metric before expansion.
+    den=gemmi.Op.DEN
+    def key(op):
+        R=np.asarray(op.rot,dtype=np.int64);t=np.asarray(op.tran,dtype=np.int64)%den
+        if np.any(R%den):raise Invalid("nonintegral crystallographic rotation")
+        R=R//den
+        if abs(round(np.linalg.det(R)))!=1:raise Invalid("nonunimodular symmetry")
+        return tuple(R.ravel()),tuple(t)
+    keys={key(op) for op in operations}
+    if len(keys)!=len(operations) or (tuple(np.eye(3,dtype=int).ravel()),(0,0,0)) not in keys:raise Invalid("invalid symmetry group identity or duplicate")
+    metric=a@a.T
+    for Rv,tv in keys:
+        R=np.array(Rv).reshape(3,3);t=np.array(tv)
+        if not np.allclose(R.T@metric@R,metric,rtol=1e-5,atol=1e-5*np.max(np.abs(metric))):raise Invalid("symmetry incompatible with cell metric")
+        for Sv,uv in keys:
+            S=np.array(Sv).reshape(3,3);u=np.array(uv)
+            if (tuple((R@S).ravel()),tuple((R@u+t)%den)) not in keys:raise Invalid("symmetry operations are not closed")
     sites=[]
     for i,site in enumerate(small.sites):
         seen=[]
@@ -40,7 +70,7 @@ def parse_cif(raw,block=None):
             p=np.asarray(op.apply_to_xyz([site.fract.x,site.fract.y,site.fract.z]))%1
             if any(np.linalg.norm((p-q-np.round(p-q))@a)<1e-8 for q in seen): continue
             seen.append(p)
-            sites.append(Site(id=f"s{i}:{len(seen)-1}",Z=site.element.atomic_number,coordinates=p.tolist(),occupancy=site.occ))
+            sites.append(Site(id=f"s{i}:{len(seen)-1}",Z=site.element.atomic_number,coordinates=p.tolist(),occupancy=site.occ,parent_id=f"asymmetric-{i}"))
             if len(sites)>10000: raise ResourceLimit("CIF site count")
     # Periodic fractional KD tree yields candidate pairs; Cartesian metric filters them.
     from scipy.spatial import cKDTree
@@ -65,7 +95,7 @@ def parse_cif(raw,block=None):
     if structure.ordered:
         from .crystals import symmetry
         detected=symmetry(structure)
-    return structure,{"original_tokens":tokens,"detected_symmetry":detected,"block":b.name,"sha256":hashlib.sha256(raw).hexdigest(),"declared_hm":small.spacegroup_hm,"operations":[op.triplet() for op in operations],"original_text":raw.decode("utf-8"),"parser":"Gemmi"}
+    return structure,{"original_tokens":tokens,"detected_symmetry":detected,"block":b.name,"sha256":hashlib.sha256(raw).hexdigest(),"declared_hm":small.spacegroup_hm,"declared_hall":b.find_value("_space_group_name_Hall"),"declared_number":b.find_value("_space_group_IT_number"),"operations":[op.triplet() for op in operations],"original_text":raw.decode("utf-8"),"parser":"Gemmi"}
 def export_cif(s):
     s.require_bulk();s.require_ordered()
     from ase.data import chemical_symbols

@@ -110,6 +110,7 @@ class PropertyRecord(Strict):
     source: str
     frame: str
     convention: str
+    orientation: Mat | None = None
     valid_domain: str
     temperature_K: Annotated[FiniteFloat,Field(ge=0)] | None = None
     pressure_Pa: FiniteFloat | None = None
@@ -124,6 +125,9 @@ class PropertyRecord(Strict):
             raise Invalid("missing conditions require reason")
         if (self.value is None)!=(self.status=="UNKNOWN"): raise Invalid("unknown value/status mismatch")
         if self.unit not in {"Pa","GPa","eV/A^3","J/m^3","kg/m^3","K","1"}: raise Invalid("unsupported unit")
+        if self.orientation is not None:
+            R=np.asarray(self.orientation)
+            if not np.allclose(R.T@R,np.eye(3),atol=1e-10,rtol=0) or np.linalg.det(R)<=0:raise Invalid("property orientation must be a proper rotation")
         if isinstance(self.value,tuple):
             if self.convention not in {"engineering_voigt_xx_yy_zz_yz_xz_xy","cartesian_row_major","scalar_series"}:raise Invalid("explicit tensor convention required")
             if self.convention=="engineering_voigt_xx_yy_zz_yz_xz_xy" and len(self.value) not in (6,36):raise Invalid("Voigt tensor size")

@@ -13,3 +13,6 @@ from .units import convert
 from .properties import si,import_property,export_property
 
 from .exchange import adapter_capabilities
+
+from .crystals import minimum_images
+from .elastic import directional_shear

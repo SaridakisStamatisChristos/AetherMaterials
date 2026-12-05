@@ -50,6 +50,8 @@ def evaluate_potential(s,potential):
     a,p=setup(s,potential); d=snapshot(a)
     d.update({"potential":p.model_dump(),"status":"MODEL_COMPUTED","warning":"Generic LJ model, not validated elemental material"})
     d["stress_eV_A3"]=a.get_stress().tolist() if s.mode=="periodic" and all(s.pbc) else None
+    if d["stress_eV_A3"] is not None and not np.all(np.isfinite(d["stress_eV_A3"])):raise Invalid("nonfinite stress")
+    d["stress_convention"]="configurational tensile-positive Voigt xx yy zz yz xz xy"
     return d
 def derived(s,a):
     pos=a.get_positions() if s.mode=="isolated" else a.get_scaled_positions(wrap=False)
@@ -62,9 +64,14 @@ def relax(s,potential,method="FIRE",fmax=.001,steps=300,fixed=()):
     if fixed: a.set_constraint(FixAtoms(indices=[ids.index(x) for x in fixed]))
     trace=[]
     def record():
-        f=a.get_forces(); trace.append({"step":len(trace),"energy_eV":float(a.get_potential_energy()),"max_force_eV_A":float(np.max(np.linalg.norm(f,axis=1))),"positions_A":a.positions.tolist()})
+        f=a.get_forces();energy=float(a.get_potential_energy())
+        if not np.all(np.isfinite(f)) or not np.isfinite(energy) or not np.all(np.isfinite(a.positions)):raise Invalid("nonfinite relaxation state")
+        trace.append({"step":len(trace),"energy_eV":energy,"max_force_eV_A":float(np.max(np.linalg.norm(f,axis=1))),"positions_A":a.positions.tolist()})
     opt=(FIRE if method=="FIRE" else BFGS)(a,logfile=None)
-    opt.attach(record,interval=1); opt.run(fmax=fmax,steps=steps)
+    opt.attach(record,interval=1)
+    try:opt.run(fmax=fmax,steps=steps)
+    except (Invalid,FloatingPointError,OverflowError) as e:
+        return {"status":"NUMERIC_FAILURE","model_status":"MODEL_COMPUTED","trace":trace,"last_valid_index":len(trace)-1,"diagnostic":str(e),"potential":p.model_dump(),"warning":"Invalid relaxation step; only last valid states retained"}
     result=derived(s,a); f,_=setup(result,p)
     if fixed: f.set_constraint(a.constraints)
     max_force=float(np.max(np.linalg.norm(f.get_forces(),axis=1)))
@@ -73,7 +80,9 @@ def fit_eos(volumes,energies):
     v=np.asarray(volumes,float); e=np.asarray(energies,float)
     if v.ndim!=1 or v.shape!=e.shape or len(v)<5 or len(np.unique(v))!=len(v) or not np.all(np.isfinite(v)) or not np.all(np.isfinite(e)) or np.any(v<=0): raise Invalid("invalid EOS data")
     mid=v.mean(); scale=np.ptp(v); x=(v-mid)/scale
-    X=np.column_stack([x*x,x,np.ones(len(x))]); c=np.linalg.lstsq(X,e-e.mean(),rcond=None)[0]
+    X=np.column_stack([x*x,x,np.ones(len(x))]); c,_,rank,_=np.linalg.lstsq(X,e-e.mean(),rcond=None)
+    if rank!=3 or np.linalg.cond(X)>1e8:raise Invalid("ill-conditioned EOS fit")
+    if np.argmin(e) in (np.argmin(v),np.argmax(v)):raise Invalid("sampled minimum not bracketed")
     if c[0]<=0: raise Invalid("nonconvex EOS")
     v0=mid-scale*c[1]/(2*c[0])
     if not v.min()<v0<v.max(): raise Invalid("unbracketed minimum")
@@ -108,27 +117,49 @@ def simulate(s,potential,dt_fs=1.,steps=100,sample_stride=10,seed=1,temperature_
     def record(k):
         U=float(a.get_potential_energy()); K=float(a.get_kinetic_energy())
         if not np.isfinite(U+K) or not np.all(np.isfinite(a.positions)): raise Invalid("nonfinite trajectory")
-        samples.append({"step":k,"time_fs":k*dt_fs,"positions_A":a.positions.tolist(),"fractional_wrapped":a.get_scaled_positions(wrap=True).tolist() if s.mode=="periodic" else None,"velocity_A_fs":(a.get_velocities()*units.fs).tolist(),"U_eV":U,"K_eV":K,"E_eV":U+K,"T_K":2*K/(dof*units.kB)})
+        frac=a.get_scaled_positions(wrap=False) if s.mode=="periodic" else None
+        image=np.zeros_like(frac,dtype=np.int64) if frac is not None else None
+        if frac is not None:
+            if np.max(np.abs(frac))>1e8:raise Invalid("trajectory image index limit")
+            for axis,periodic in enumerate(s.pbc):
+                if periodic:image[:,axis]=np.floor(frac[:,axis]).astype(np.int64)
+        samples.append({"step":k,"time_fs":k*dt_fs,"positions_A":a.positions.tolist(),"fractional_wrapped":(frac-image).tolist() if frac is not None else None,"fractional_unwrapped":frac.tolist() if frac is not None else None,"image":image.tolist() if image is not None else None,"velocity_A_fs":(a.get_velocities()*units.fs).tolist(),"U_eV":U,"K_eV":K,"E_eV":U+K,"T_K":2*K/(dof*units.kB)})
     record(0)
     for k in range(1,steps+1):
-        dyn.run(1)
-        if k%sample_stride==0 or k==steps: record(k)
+        try:
+            dyn.run(1)
+            if k%sample_stride==0 or k==steps: record(k)
+        except (Invalid,OverflowError,FloatingPointError) as exc:
+            return {"status":"NUMERIC_FAILURE","samples":samples,"seed":seed,"initial_velocity_A_fs":initial.tolist(),"last_valid_index":len(samples)-1,"diagnostic":str(exc),"model_status":"MODEL_COMPUTED","potential":p.model_dump()}
     e=np.array([r["E_eV"] for r in samples]); denom=max(abs(e[0]),abs(samples[0]["U_eV"])+samples[0]["K_eV"],n*p.epsilon_eV*1e-12)
     drift=float(np.max(np.abs(e-e[0]))/denom)
     slope=float(np.polyfit([r["time_fs"] for r in samples],e-e[0],1)[0])
     return {"status":"OK" if drift<=.01 else "NUMERIC_FAILURE","drift_limit":.01,"drift_slope_eV_fs":slope,"absolute_drift_eV_per_atom":float(np.max(np.abs(e-e[0]))/n),"samples":samples,"seed":seed,"initial_velocity_A_fs":initial.tolist(),"dof":dof,"drift":float(np.max(np.abs(e-e[0]))/denom),"drift_denominator_eV":denom,"potential":p.model_dump(),"model_status":"MODEL_COMPUTED","warning":"Finite generic LJ NVE trajectory; not a measured material"}
-def msd(samples,remove_com=False):
+def msd(samples,remove_com=False,masses=None):
     x=np.array([r["positions_A"] for r in samples]); d=x-x[0]
-    if remove_com: d-=d.mean(axis=1,keepdims=True) # geometric centroid, not mass-weighted COM; legacy option
+    if remove_com:
+        if masses is None:raise Invalid("mass-weighted COM removal requires masses")
+        m=np.asarray(masses,dtype=float)
+        if m.shape!=(x.shape[1],) or not np.all(np.isfinite(m)) or np.any(m<=0):raise Invalid("invalid MSD masses")
+        d-=np.average(d,axis=1,weights=m)[:,None,:]
     return np.mean(np.sum(d*d,axis=2),axis=1).tolist()
-def rdf(s,samples,rmax,bins=40):
+def rdf(s,samples,rmax,bins=40,species_pair=None):
     s.require_bulk();n=len(s.sites)
     # Conservative bound from perpendicular cell heights guarantees unique images.
     height=1/np.linalg.norm(np.linalg.inv(s.cell),axis=0)
     if n<2 or not 0<rmax<min(height)/2 or type(bins)!=int or not 1<=bins<=1000 or not samples: raise Invalid("RDF domain")
     edges=np.linspace(0,rmax,bins+1); counts=np.zeros(bins,dtype=int); i,j=np.triu_indices(n,1)
+    normal_pairs=n*(n-1);factor=2
+    if species_pair is not None:
+        z=np.array([t.Z for t in s.sites]);a,b=species_pair
+        if a==b:
+            mask=(z[i]==a)&(z[j]==a);normal_pairs=int(np.sum(z==a))*(int(np.sum(z==a))-1)
+        else:
+            mask=((z[i]==a)&(z[j]==b))|((z[i]==b)&(z[j]==a));normal_pairs=int(np.sum(z==a))*int(np.sum(z==b));factor=1
+        i,j=i[mask],j[mask]
+        if normal_pairs<=0:raise Invalid("RDF species pair absent")
     for r in samples:
         x=np.array(r["positions_A"]); _,dist=find_mic(x[j]-x[i],s.cell,pbc=True)
-        counts+=2*np.histogram(dist,bins=edges)[0]
-    normal=len(samples)*n*(n-1)/s.volume*4*np.pi/3*np.diff(edges**3)
-    return {"edges_A":edges.tolist(),"directed_counts":counts.tolist(),"g":(counts/normal).tolist(),"normalization":normal.tolist()}
+        counts+=factor*np.histogram(dist,bins=edges)[0]
+    normal=len(samples)*normal_pairs/s.volume*4*np.pi/3*np.diff(edges**3)
+    return {"edges_A":edges.tolist(),"directed_counts":counts.tolist(),"g":(counts/normal).tolist(),"normalization":normal.tolist(),"species_pair":species_pair,"pair_normalization":normal_pairs}

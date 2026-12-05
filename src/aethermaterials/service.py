@@ -7,7 +7,7 @@ import numpy as np
 from .models import Strict,Structure,Budget,Invalid,Unsupported,ResourceLimit
 from .storage import digest,canonical,decode
 from .crystals import crystal,supercell,neighbors,shells,symmetry,reciprocal,diffraction,plane,broaden_diffraction
-from .elastic import isotropic,cubic,apply,directional,aggregates
+from .elastic import isotropic,cubic,apply,directional,directional_shear,aggregates
 from .atomistic import Potential,evaluate_potential,relax,eos,fit_eos,simulate,rdf,msd
 from .cifio import parse_cif
 from . import __version__
@@ -42,6 +42,16 @@ class Mechanics(Strict):
     C44: FiniteFloat=50e9
     strain: tuple[FiniteFloat,...] | None=(.001,0,0,0,0,0)
     stress_Pa: tuple[FiniteFloat,...] | None=None
+    load_fractions: tuple[FiniteFloat,...]=tuple(i/20 for i in range(21))
+    source: str="User-assumed teaching constitutive model"
+    temperature_K: FiniteFloat | None=None
+    pressure_Pa: FiniteFloat | None=None
+    @model_validator(mode="after")
+    def load_path_valid(self):
+        x=self.load_fractions
+        if not 2<=len(x)<=500 or x[0]!=0 or x[-1]!=1 or any(b<=a for a,b in zip(x,x[1:])):raise Invalid("load path must increase from zero to one")
+        if not self.source or (self.temperature_K is not None and self.temperature_K<0):raise Invalid("invalid property conditions")
+        return self
 class Pair(Strict):
     potential: Potential
 class Relaxation(Pair):
@@ -64,6 +74,7 @@ class Dynamics(Pair):
 class Observables(Dynamics):
     rmax: FiniteFloat=3.
     bins: int=40
+    species_pair: tuple[int,int] | None=None
 class CIFInput(Strict):
     text: str
     block: str | None=None
@@ -83,7 +94,8 @@ class Experiment(Strict):
         if self.method=="cif":
             if self.structure is not None or self.crystal is not None: raise Invalid("CIF source is authoritative")
         elif (self.structure is None)==(self.crystal is None): raise Invalid("choose one structure source")
-        METHODS[self.method].model_validate(self.parameters)
+        parsed=METHODS[self.method].model_validate(self.parameters)
+        object.__setattr__(self,"parameters",parsed.model_dump(mode="json"))
         return self
 
 def doctor():
@@ -108,17 +120,24 @@ def compute(exp):
         C=isotropic(p["E_Pa"],p["nu"]) if p["model"]=="isotropic" else cubic(p["C11"],p["C12"],p["C44"])
         result=apply(C,strain=p["strain"],stress_Pa=p["stress_Pa"])
         result["stiffness_Pa"]=C.tolist()
-        result["directional"]=[{"angle_deg":float(t),"E_Pa":directional(C,[np.cos(np.deg2rad(t)),np.sin(np.deg2rad(t)),0])} for t in np.linspace(0,360,181)]
-        result["load_path"]=[{"fraction":float(t),**apply(C,strain=np.array(result["strain_engineering"])*t)} for t in np.linspace(0,1,21)]
+        result["directional"]=[]
+        for t in np.linspace(0,360,181):
+            c=np.cos(np.deg2rad(t));v=np.sin(np.deg2rad(t));n=[c,v,0];m=[-v,c,0]
+            result["directional"].append({"angle_deg":float(t),"E_Pa":directional(C,n),"G_Pa":directional_shear(C,n,m)})
+        result["property_provenance"]={"status":"USER_ASSUMED","source":p["source"],"temperature_K":p["temperature_K"],"pressure_Pa":p["pressure_Pa"],"frame":"Cartesian crystal","unknown_conditions_reason":"not supplied" if p["temperature_K"] is None or p["pressure_Pa"] is None else None}
+        result["load_path"]=[{"fraction":float(t),**apply(C,strain=np.array(result["strain_engineering"])*t)} for t in p["load_fractions"]]
         if p["model"]=="cubic": result["aggregates"]=aggregates(p["C11"],p["C12"],p["C44"])
         if s.mode=="periodic": result["deformed_cell_A"]=(s.cell@np.array(result["F"]).T).tolist()
     elif exp.method=="potential": result=evaluate_potential(s,**p)
     elif exp.method=="relax": result=relax(s,**p)
-    elif exp.method=="eos": result=eos(s,**p)
+    elif exp.method=="eos":
+        result=eos(s,**p)
+        v=np.linspace(8,12,9);e=-5+.1*(v-10)**2
+        result["analytic_reference"]={"classification":"SYNTHETIC","volumes_A3":v.tolist(),"energies_eV":e.tolist(),"fit":fit_eos(v,e),"equation":"E=-5+0.1(V-10)^2"}
     elif exp.method=="nve": result=simulate(s,**p)
     elif exp.method=="rdf-msd":
-        rmax=p.pop("rmax");bins=p.pop("bins");result=simulate(s,**p)
-        result["rdf"]=rdf(s,result["samples"],rmax,bins)
+        rmax=p.pop("rmax");bins=p.pop("bins");species=p.pop("species_pair");result=simulate(s,**p)
+        result["rdf"]=rdf(s,result["samples"],rmax,bins,species_pair=species)
         result["msd_A2"]=msd(result["samples"])
     else: raise Unsupported("unknown method")
     meta={"site_count":len(s.sites),"structure_hash":digest(s.model_dump(mode="json")),"composition":{}}

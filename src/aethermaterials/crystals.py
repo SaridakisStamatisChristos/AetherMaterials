@@ -41,8 +41,9 @@ def supercell(s,repeat):
 def reciprocal(s):
     return 2*np.pi*np.linalg.inv(s.cell).T
 def plane(s,hkl):
-    h=np.asarray(hkl)
-    if h.shape!=(3,) or not np.all(np.isfinite(h)) or not np.all(h==np.round(h)) or not np.any(h): raise Invalid("nonzero integer hkl")
+    if len(hkl)!=3 or any(not isinstance(x,(int,np.integer)) or isinstance(x,bool) for x in hkl) or not any(hkl):raise Invalid("nonzero integer hkl")
+    if any(abs(x)>200 for x in hkl):raise ResourceLimit("plane index limit")
+    h=np.asarray(hkl,dtype=np.int64)
     g=h@reciprocal(s)
     vertices=np.array(list(product([0,1],repeat=3)))
     vals=vertices@h; polygons=[]
@@ -92,21 +93,37 @@ def shells(s,cutoff_A,tolerance_A=1e-6):
         group[-1]["members"].append({"site":row["j"],"image":row["image"]})
     return groups
 
+def minimum_images(s,delta_A,atol_A=1e-10):
+    """Bounded exact search using reciprocal column norms; ties sorted lexicographically."""
+    d=np.asarray(delta_A,dtype=float)
+    if d.shape!=(3,) or not np.all(np.isfinite(d)):raise Invalid("invalid displacement")
+    if s.mode=="isolated":return [(0,0,0)],d,float(np.linalg.norm(d))
+    inv=np.linalg.inv(s.cell);f=d@inv
+    center=np.array([-round(v) if p else 0 for v,p in zip(f,s.pbc)],dtype=int)
+    upper=float(np.linalg.norm((f+center)@s.cell))
+    bound=(upper+atol_A)*np.linalg.norm(inv,axis=0)
+    ranges=[range(math.ceil(-x-b-1e-12),math.floor(-x+b+1e-12)+1) if p else range(1) for x,b,p in zip(f,bound,s.pbc)]
+    if math.prod(len(r) for r in ranges)>100000:raise ResourceLimit("minimum-image enumeration")
+    candidates=[]
+    for n in product(*ranges):
+        v=(f+n)@s.cell;candidates.append((float(np.linalg.norm(v)),n,v))
+    if not candidates:raise Invalid("minimum-image search failed")
+    best=min(x[0] for x in candidates);ties=sorted((x for x in candidates if abs(x[0]-best)<=atol_A),key=lambda x:x[1])
+    return [x[1] for x in ties],ties[0][2],best
+
 def measure(s,first,second,third=None):
     """Minimum-image distance/angle with explicit selected image displacement."""
-    from ase.geometry import find_mic
     index={t.id:i for i,t in enumerate(s.sites)}
     if first not in index or second not in index or (third is not None and third not in index):raise Invalid("unknown site")
     def displacement(a,b):
         d=s.cartesian[index[b]]-s.cartesian[index[a]]
-        if s.mode=="periodic":d,_=find_mic(d,s.cell,pbc=s.pbc)
-        return d
-    u=displacement(second,first);out={"distance_A":float(np.linalg.norm(u)),"displacement_A":u.tolist()}
+        return minimum_images(s,d)
+    images,u,dist=displacement(second,first);out={"distance_A":dist,"displacement_A":u.tolist(),"tied_images":[list(n) for n in images],"selected_image":list(images[0])}
     if third is not None:
-        v=displacement(second,third);den=np.linalg.norm(u)*np.linalg.norm(v)
+        images2,v,_=displacement(second,third);den=np.linalg.norm(u)*np.linalg.norm(v)
         if den==0:raise Invalid("zero angle arm")
         out["angle_deg"]=float(np.degrees(np.arccos(np.clip(u@v/den,-1,1))))
-        out["second_displacement_A"]=v.tolist()
+        out["second_displacement_A"]=v.tolist();out["second_selected_image"]=list(images2[0])
     return out
 
 def symmetry(s,symprec=1e-5,angle_tolerance=-1.):
