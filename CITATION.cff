@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "If you use AetherMaterials, cite the software revision and upstream scientific libraries. Record the model and input hashes."
+title: AetherMaterials
+type: software
+authors:
+  - name: AetherMaterials contributors
+repository-code: https://github.com/SaridakisStamatisChristos/AetherMaterials
+version: 0.1.0

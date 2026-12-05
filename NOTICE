@@ -1,0 +1,4 @@
+AetherMaterials
+Original computational laboratory implementation, 2026.
+Scientific dependencies are installed separately. See THIRD_PARTY_NOTICES.md.
+All generic models and synthetic examples are teaching/research calculations, not experimental material data.

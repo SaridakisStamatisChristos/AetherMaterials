@@ -16,3 +16,7 @@ def validate(packet):
     else:raise Invalid("unknown exchange kind")
     return packet
 def read_exchange(path):return validate(read(path))
+
+
+def adapter_capabilities():
+    return {"neutral":{"structure":True,"property":True,"experiment":True,"evidence":True},"native":{"AetherMolecule":"UNSUPPORTED","AetherPhysics":"UNSUPPORTED","AetherThermo":"UNSUPPORTED","AetherElectromagnetics":"UNSUPPORTED","AetherScholar":"UNSUPPORTED"},"reason":"native consumer contracts not qualified"}

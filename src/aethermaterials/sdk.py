@@ -11,3 +11,5 @@ from .exchange import read_exchange,write_exchange
 from .crystals import shells,measure,broaden_diffraction
 from .units import convert
 from .properties import si,import_property,export_property
+
+from .exchange import adapter_capabilities

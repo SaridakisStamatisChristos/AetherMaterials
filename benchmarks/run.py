@@ -1,13 +1,44 @@
-"""Actual timing samples, no asserted speedup. Run on a named reference host."""
-import json,platform,time,statistics
-from aethermaterials.crystals import crystal,supercell,neighbors,diffraction
-from aethermaterials.service import doctor
-def measure(name,fn,n=7):
-    for _ in range(2):fn()
-    raw=[]
+"""Executable baseline; timings are shared-runner observations, never SOTA claims."""
+import json,platform,time,statistics,os,sys,io,math
+
+import numpy as np
+from aethermaterials.crystals import crystal,supercell,neighbors,diffraction,as_atoms
+from aethermaterials.atomistic import simulate
+from aethermaterials.service import doctor,run
+from aethermaterials.gallery import gallery
+from aethermaterials.render import figure
+from ase.neighborlist import neighbor_list
+def rss():
+    if os.name=="nt":
+        import ctypes
+        from ctypes import wintypes
+        class PMC(ctypes.Structure):
+            _fields_=[("cb",wintypes.DWORD),("PageFaultCount",wintypes.DWORD)]+[(k,ctypes.c_size_t) for k in ("PeakWorkingSetSize","WorkingSetSize","QuotaPeakPagedPoolUsage","QuotaPagedPoolUsage","QuotaPeakNonPagedPoolUsage","QuotaNonPagedPoolUsage","PagefileUsage","PeakPagefileUsage")]
+        c=PMC();c.cb=ctypes.sizeof(c);ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.windll.kernel32.GetCurrentProcess(),ctypes.byref(c),c.cb)
+        return c.PeakWorkingSetSize
+    import resource
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*(1024 if sys.platform!="darwin" else 1)
+def measure(name,fn,n=7,warm=2,meta=None,target=None):
+    for _ in range(warm):fn()
+    raw=[];result=None
     for _ in range(n):
-        t=time.perf_counter();fn();raw.append(time.perf_counter()-t)
-    return {"name":name,"seconds":raw,"median_s":statistics.median(raw),"p95_nearest_rank_s":sorted(raw)[-1]}
-if __name__=="__main__":
+        t=time.perf_counter();result=fn();raw.append(time.perf_counter()-t)
+    p95=sorted(raw)[math.ceil(.95*len(raw))-1]
+    return {"name":name,"workload":meta or {},"seconds":raw,"median_s":statistics.median(raw),"p95_nearest_rank_s":p95,"process_peak_rss_bytes":rss(),"target_s":target,"meets_target":None if target is None else p95<=target}
+def main():
     s=supercell(crystal("fcc",4),[4,4,8]);q=supercell(crystal("fcc",4),[2,2,4])
-    print(json.dumps({"environment":doctor(),"processor":platform.processor(),"workloads":[measure("512-site directed neighbor list cutoff 3 Å",lambda:neighbors(s,3)),measure("64-site unit scatterer diffraction",lambda:diffraction(q,1.54,60))]},indent=2))
+    count=len(neighbors(s,3))
+    ase_result=neighbor_list("ijSDd",as_atoms(s),3.,self_interaction=False)
+    assert count==len(ase_result[0])
+    # Equivalent numerical neighbor arrays; wrapper additionally serializes rows.
+    w=[measure("512-site directed neighbor list wrapper",lambda:neighbors(s,3),meta={"sites":512,"cutoff_A":3,"directed_images":count},target=3),measure("direct ASE neighbor arrays",lambda:neighbor_list("ijSDd",as_atoms(s),3.,self_interaction=False),meta={"sites":512,"cutoff_A":3,"directed_images":count,"output":"numeric arrays; no row materialization"})]
+    d=diffraction(q,1.54,60)
+    w.append(measure("64-site teaching diffraction",lambda:diffraction(q,1.54,60),meta={"sites":64,"hkl":len(d["reflections"]),"wavelength_A":1.54,"max_two_theta_deg":60},target=2))
+    r=run(gallery()["fcc-cell"])
+    def render():
+        b=io.BytesIO();figure(r,width=1920,height=1080).savefig(b,format="png");return b.tell()
+    w.append(measure("1080p crystal publication",render,meta={"sites":4,"width":1920,"height":1080},target=1))
+    md=supercell(crystal("fcc",3.9,18),[4,4,4]);p={"epsilon_eV":.01,"sigma_A":2.5,"cutoff_A":6.25,"cutoff_mode":"smooth"}
+    w.append(measure("256-site 1000-step NVE",lambda:simulate(md,p,dt_fs=1,steps=1000,sample_stride=10,seed=123),n=3,warm=0,meta={"sites":256,"steps":1000,"sample_stride":10,"seed":123,"dt_fs":1,"potential":p},target=90))
+    print(json.dumps({"environment":doctor(),"cpu":platform.processor(),"logical_cpus":os.cpu_count(),"blas_threads":os.environ.get("OPENBLAS_NUM_THREADS"),"workloads":w,"caveat":"shared CI timings, cumulative process peak RSS; no speedup claim"},indent=2))
+if __name__=="__main__":main()

@@ -18,7 +18,7 @@ def main(argv=None):
     p=sub.add_parser("compare");p.add_argument("a");p.add_argument("b")
     p=sub.add_parser("export");p.add_argument("run");p.add_argument("--format",choices=["svg","png","csv","json","npz"]);p.add_argument("--out",required=True)
     p=sub.add_parser("video");p.add_argument("run");p.add_argument("--fps",type=int,default=30);p.add_argument("--frames",type=int,default=150);p.add_argument("--out",required=True)
-    p=sub.add_parser("exchange");p.add_argument("run");p.add_argument("--kind",choices=["structure","experiment","evidence"],required=True);p.add_argument("--out",required=True)
+    p=sub.add_parser("exchange");p.add_argument("run");p.add_argument("--kind",choices=["structure","property","experiment","evidence"],required=True);p.add_argument("--out",required=True)
     p=sub.add_parser("serve");p.add_argument("--workspace",default="workspace");p.add_argument("--port",type=int,default=8766)
     a=parser.parse_args(argv)
     try:
@@ -43,7 +43,14 @@ def main(argv=None):
         elif a.cmd=="export":out={"path":str(export(_record(a.run),a.out,a.format))}
         elif a.cmd=="video":out={"path":str(video(_record(a.run),a.out,a.fps,a.frames))}
         elif a.cmd=="exchange":
-            r=_record(a.run);payload={"structure":r["result"]["structure"],"experiment":r["experiment"],"evidence":r}[a.kind];out=write_exchange(a.out,a.kind,payload)
+            r=_record(a.run)
+            if a.kind=="property":
+                from .models import PropertyRecord
+                d=r["result"]["data"]
+                if "stiffness_Pa" not in d:raise Unsupported("no qualified elastic property in run")
+                payload=PropertyRecord(quantity="elastic_stiffness",value=tuple(x for row in d["stiffness_Pa"] for x in row),unit="Pa",status="USER_ASSUMED",source="Specified constitutive model inputs; run "+r["input_hash"],frame="Cartesian crystal",convention="engineering_voigt_xx_yy_zz_yz_xz_xy",valid_domain="small strain linear elasticity",unknown_conditions_reason="temperature/pressure not supplied").model_dump(mode="json")
+            else:payload={"structure":r["result"]["structure"],"experiment":r["experiment"],"evidence":r}[a.kind]
+            out=write_exchange(a.out,a.kind,payload)
         elif a.cmd=="serve":
             import uvicorn
             from .web import create_app

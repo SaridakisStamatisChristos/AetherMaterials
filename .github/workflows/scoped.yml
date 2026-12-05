@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   scoped:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       OPENBLAS_NUM_THREADS: '1'
@@ -19,6 +19,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install ".[test]"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: python -m compileall -q src
       - run: python -m pytest -q tests/test_reference.py tests/test_integration.py tests/test_closure.py tests/test_scene.py tests/test_publication.py
       - run: python -m playwright install --with-deps chromium
