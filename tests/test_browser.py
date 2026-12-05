@@ -61,6 +61,12 @@ def test_browser_journeys(studio,tmp_path):
         from PIL import Image
         assert Image.open(f).size==(1920,1080)
         page.screenshot(path=str(tmp_path/"studio.png"),full_page=True)
+        # Two tabs prove compare-and-swap conflict is visible in the actual studio.
+        other=browser.new_page();other.goto(studio);expect(other.locator("#status")).to_contain_text("Ready");other.select_option("#projects",pid);other.click("#open");expect(other.locator("#status")).to_have_text("Loaded revision")
+        page.locator('input[data-field="a_A"]').fill("6");page.locator('input[data-field="a_A"]').press("Tab");page.click("#save");expect(page.locator("#status")).to_have_text("Saved")
+        other.click("#save");expect(other.locator("#status")).to_contain_text("409");other.close()
+        page.click("#duplicate");expect(page.locator("#status")).to_have_text("Duplicated experiment");assert page.locator("#experiments option").count()==2
+        run()
         import os,shutil
         evidence=os.environ.get("AETHER_EVIDENCE_DIR")
         if evidence:

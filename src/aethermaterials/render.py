@@ -4,6 +4,7 @@ import math, json, csv, io, shutil, subprocess, tempfile
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
+matplotlib.rcParams["svg.hashsalt"]="aethermaterials-v1"
 from matplotlib.figure import Figure
 from itertools import product
 from .models import Structure,Invalid,Unsupported
@@ -19,7 +20,7 @@ def figure(record,azimuth=35,elevation=25,step=None,width=1920,height=1080,defor
     ax=fig.add_subplot(layout[0],projection="3d");ax.set_proj_type("ortho");ax.view_init(elev=elevation,azim=azimuth)
     scene=geometry(record,step or 0,deform);pos=np.asarray([p["position"] for p in scene["points"]])
     n=min(len(pos),2000)
-    ax.scatter(*pos[:n].T,c=[t.Z for t in s.sites[:n]],cmap="viridis",s=[35*t.occupancy for t in s.sites[:n]],depthshade=False,edgecolors="black",linewidths=.3)
+    ax.scatter(*pos[:n].T,c=[t.Z for t in s.sites[:n]],cmap="gray" if theme=="mono" else "viridis",s=[35*t.occupancy for t in s.sites[:n]],depthshade=False,edgecolors="black",linewidths=.3)
     if s.mode=="periodic":
         verts=np.array(list(product([0,1],repeat=3)));pts=verts@np.array(scene["basis"])
         for i,j in product(range(8),repeat=2):
@@ -67,7 +68,7 @@ def figure(record,azimuth=35,elevation=25,step=None,width=1920,height=1080,defor
 def export(record,path,format=None,width=1920,height=1080,transparent=False,theme="light",normalized=False,broaden=False):
     p=Path(path);fmt=format or p.suffix[1:]
     if fmt in {"png","svg"}:
-        b=io.BytesIO();figure(record,width=width,height=height,theme=theme,normalized=normalized,broaden=broaden,deform=1.).savefig(b,format=fmt,transparent=transparent);raw=b.getvalue()
+        b=io.BytesIO();figure(record,width=width,height=height,theme=theme,normalized=normalized,broaden=broaden,deform=1.).savefig(b,format=fmt,transparent=transparent,metadata={"Date":None} if fmt=="svg" else {"Software":"AetherMaterials"});raw=b.getvalue()
     elif fmt=="json":raw=canonical(record)
     elif fmt=="csv":
         d=record["result"]["data"];table=next((d[k] for k in ("reflections","neighbors","samples","directional","trace") if k in d),[])
@@ -80,7 +81,8 @@ def export(record,path,format=None,width=1920,height=1080,transparent=False,them
     elif fmt=="npz":
         d=record["result"]["data"];arrays={"positions_A":Structure.model_validate(record["result"]["structure"]).cartesian}
         if "samples" in d:
-            for k in ("step","time_fs","positions_A","velocity_A_fs","U_eV","K_eV","E_eV","T_K"):arrays[k]=np.asarray([t[k] for t in d["samples"]])
+            for k in ("step","time_fs","positions_A","velocity_A_fs","U_eV","K_eV","E_eV","T_K","fractional_wrapped","fractional_unwrapped","image"):
+                if k in d["samples"][0] and d["samples"][0][k] is not None:arrays[k]=np.asarray([t[k] for t in d["samples"]])
         for k,v in d.items():
             if k in {"samples","trace"}:continue
             if isinstance(v,list):
@@ -88,6 +90,11 @@ def export(record,path,format=None,width=1920,height=1080,transparent=False,them
                     a=np.asarray(v)
                     if a.dtype.kind in "biufc" and np.all(np.isfinite(a)):arrays[k]=a
                 except (ValueError,TypeError):pass
+        for group in ("rdf","broadened","analytic_reference"):
+            for k,v in d.get(group,{}).items():
+                if isinstance(v,list):
+                    a=np.asarray(v)
+                    if a.dtype.kind in "biufc" and np.all(np.isfinite(a)):arrays[group+"_"+k]=a
         for table_name in ("reflections","neighbors","directional","trace","load_path"):
             table=d.get(table_name,[])
             if table:
@@ -138,6 +145,12 @@ def video(record,path,fps=30,frames=150,width=1920,height=1080,cancel=None,progr
             if proc.poll() is None:proc.kill();proc.wait()
         probe=json.loads(subprocess.check_output([ffprobe,"-v","error","-count_frames","-select_streams","v:0","-show_streams","-of","json",str(dest)],timeout=30))["streams"][0]
         if int(probe["nb_read_frames"])!=frames or probe["width"]!=width or probe["height"]!=height or probe["pix_fmt"]!="yuv420p" or abs(float(probe["duration"])-frames/fps)>1/fps:raise Invalid("encoded video qualification failed")
+        from fractions import Fraction
+        if Fraction(probe["avg_frame_rate"])!=fps or probe["codec_name"]!="h264":raise Invalid("video codec or frame rate mismatch")
+        from .storage import file_sha
+        side=p.with_suffix(".mp4.json")
+        if side.exists():side.unlink()
         atomic(p,dest.read_bytes())
-        atomic(p.with_suffix(".mp4.json"),canonical({"frames":mapping,"probe":probe,"run_hash":digest(record)}))
+        for item in mapping:item["sha256"]=file_sha(directory/f"{item['frame']:06d}.png")
+        atomic(side,canonical({"frames":mapping,"probe":probe,"run_hash":digest(record),"video_sha256":file_sha(p)}))
     return p

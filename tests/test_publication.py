@@ -47,3 +47,14 @@ def test_video_qualification(tmp_path):
     assert abs(float(m["probe"]["duration"])-n/30)<=1/30
     evidence=os.environ.get("AETHER_EVIDENCE_DIR")
     if evidence:shutil.copyfile(p,str(__import__("pathlib").Path(evidence)/"trajectory.mp4"));shutil.copyfile(p.with_suffix(".mp4.json"),str(__import__("pathlib").Path(evidence)/"trajectory.mp4.json"))
+
+def test_frozen_svg_identical(tmp_path):
+    r=run(gallery()["diamond"]);a=export(r,tmp_path/"a.svg");b=export(r,tmp_path/"b.svg")
+    assert a.read_bytes()==b.read_bytes()
+def test_encoder_failure_retains_frames(tmp_path,monkeypatch):
+    import sys,subprocess
+    r=run(gallery()["fcc-cell"])
+    monkeypatch.setattr(shutil,"which",lambda _:sys.executable)
+    with pytest.raises(subprocess.CalledProcessError):video(r,tmp_path/"broken.mp4",frames=2,width=320,height=240)
+    assert (tmp_path/"broken.frames"/"mapping.json").is_file()
+    assert not (tmp_path/"broken.mp4").exists()

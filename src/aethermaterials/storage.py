@@ -103,12 +103,12 @@ class Session:
         if set(record)!={"hash"} or not valid_hash(revision):raise Invalid("invalid project pointer")
         data=read(safe(safe(self.path,"revisions"),revision+".json"))
         if digest(data)!=revision: raise Invalid("revision hash mismatch")
-        from .service import Experiment
-        Experiment.model_validate(data)
+        from .service import validate_project
+        validate_project(data)
         return {"hash":revision,"project":data}
     def save_revision(self,expected_revision,project):
-        from .service import Experiment
-        p=Experiment.model_validate(project).model_dump(mode="json")
+        from .service import validate_project,Project
+        model=validate_project(project);p=model.model_dump(mode="json")
         lock=safe(self.path,"revision.lock")
         try: fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY)
         except FileExistsError: raise Conflict("workspace locked; recover after confirming owner exited")
@@ -116,9 +116,11 @@ class Session:
             current=self.current()
             if (current["hash"] if current else None)!=expected_revision: raise Conflict("stale revision")
             h=digest(p); atomic(safe(safe(self.path,"revisions"),h+".json"),canonical(p))
-            if p["method"]=="cif":
-                raw=p["parameters"]["text"].encode("utf-8");key=hashlib.sha256(raw).hexdigest()
-                atomic(safe(safe(self.path,"inputs"),key+".cif"),raw)
+            experiments=[x.experiment for x in model.experiments] if isinstance(model,Project) else [model]
+            for exp in experiments:
+                if exp.method=="cif":
+                    raw=exp.parameters["text"].encode("utf-8");key=hashlib.sha256(raw).hexdigest()
+                    atomic(safe(safe(self.path,"inputs"),key+".cif"),raw)
             atomic(safe(self.path,"project.json"),canonical({"hash":h}))
             return h
         finally:
@@ -169,10 +171,10 @@ class Session:
     def list_runs(self):
         p=safe(self.path,"runs")
         return sorted(x.stem for x in p.glob("*.json") if not x.is_symlink())
-    def submit(self,experiment=None):
+    def submit(self,experiment=None,experiment_id=None):
         from concurrent.futures import ThreadPoolExecutor
-        from .service import bounded_run,Experiment
-        exp=Experiment.model_validate(experiment if experiment is not None else self.current()["project"])
+        from .service import bounded_run,project_experiment
+        exp=project_experiment(experiment if experiment is not None else self.current()["project"],experiment_id)
         with self._job_lock:
             if sum(not f.done() for f,_ in self._jobs.values())>=3:raise ResourceLimit("job queue full")
             if self._worker is None:self._worker=ThreadPoolExecutor(max_workers=1)

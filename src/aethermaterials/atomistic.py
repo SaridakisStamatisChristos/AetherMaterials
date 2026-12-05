@@ -136,7 +136,9 @@ def simulate(s,potential,dt_fs=1.,steps=100,sample_stride=10,seed=1,temperature_
     slope=float(np.polyfit([r["time_fs"] for r in samples],e-e[0],1)[0])
     return {"status":"OK" if drift<=.01 else "NUMERIC_FAILURE","drift_limit":.01,"drift_slope_eV_fs":slope,"absolute_drift_eV_per_atom":float(np.max(np.abs(e-e[0]))/n),"samples":samples,"seed":seed,"initial_velocity_A_fs":initial.tolist(),"dof":dof,"drift":float(np.max(np.abs(e-e[0]))/denom),"drift_denominator_eV":denom,"potential":p.model_dump(),"model_status":"MODEL_COMPUTED","warning":"Finite generic LJ NVE trajectory; not a measured material"}
 def msd(samples,remove_com=False,masses=None):
-    x=np.array([r["positions_A"] for r in samples]); d=x-x[0]
+    x=np.asarray([r["positions_A"] for r in samples],dtype=float)
+    if x.ndim!=3 or x.shape[2]!=3 or x.shape[0]==0 or not np.all(np.isfinite(x)):raise Invalid("invalid MSD trajectory")
+    d=x-x[0]
     if remove_com:
         if masses is None:raise Invalid("mass-weighted COM removal requires masses")
         m=np.asarray(masses,dtype=float)

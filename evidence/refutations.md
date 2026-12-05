@@ -5,3 +5,6 @@
 - F-003: initial trajectory persistence serialized all arrays in JSON and lacked portable recovery. Repair: hashed typed NPZ, archive manifest and revision recovery; fault injection and roundtrip.
 - F-004: initial LJ overlap guard checked only initial positions. Repair: calculator guard during integration and relaxation; smooth cutoff and fixed-site fixtures.
 - F-005: initial UI lacked linked data, revision recovery, media cancellation and scientific plot interaction. Repair: canonical scene endpoint, tables, plots, run history, comparison, and Playwright installed workflow.
+
+- F-006 (CI 47560690676): integer coordinate input to mass-weighted MSD caused an in-place dtype cast error. Repair: convert input explicitly to finite float64 and validate shape; keep integer-coordinate fixture and exact analytic expected value.
+- F-007 (CI 47560040919): pinned Playwright does not support Ubuntu 26.04, and FFmpeg absent on initial runner. Pin Ubuntu 24.04 LTS and provision encoder. Reverified in run 47560357182: 57 scientific/publication tests and 1 real Chromium test passed.
