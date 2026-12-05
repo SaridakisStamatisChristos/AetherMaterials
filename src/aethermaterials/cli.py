@@ -49,11 +49,11 @@ def main(argv=None):
             from .web import create_app
             uvicorn.run(create_app(a.workspace),host="127.0.0.1",port=a.port);return 0
         print(json.dumps(out,allow_nan=False));return 0
-    except Unsupported as e:code=3
-    except ResourceLimit as e:code=5
-    except (OSError,Conflict) as e:code=6
-    except (ValueError,TypeError) as e:code=2
-    print(str(e),file=sys.stderr);return code
+    except Unsupported as e:code=3;message=str(e)
+    except ResourceLimit as e:code=5;message=str(e)
+    except (OSError,Conflict) as e:code=6;message=str(e)
+    except (ValueError,TypeError) as e:code=2;message=str(e)
+    print(message,file=sys.stderr);return code
 def _record(path):
     r=read(path)
     if "run" in r:

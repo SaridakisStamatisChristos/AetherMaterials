@@ -76,7 +76,7 @@ def neighbors(s,cutoff_A):
     if s.mode=="periodic":
         b=np.linalg.norm(np.linalg.inv(s.cell),axis=0)*cutoff_A
         copies=math.prod(2*math.ceil(x)+3 if p else 1 for x,p in zip(b,s.pbc))
-    if n*n*copies>20_000_000: raise ResourceLimit("neighbor search bound")
+    if n*n*copies>50_000_000: raise ResourceLimit("neighbor search bound")
     i,j,S,D,d=neighbor_list("ijSDd",as_atoms(s,False),cutoff_A,self_interaction=False)
     if len(i)>1_000_000: raise ResourceLimit("neighbor output bound")
     return [{"i":s.sites[x].id,"j":s.sites[y].id,"image":k.tolist(),"displacement_A":v.tolist(),"distance_A":float(r)} for x,y,k,v,r in sorted(zip(i,j,S,D,d),key=lambda a:(a[0],a[1],tuple(a[2])))]
